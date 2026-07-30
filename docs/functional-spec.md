@@ -142,7 +142,7 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-11.2 | Author-for-client mode: At Dawn authors the client's corpus as the engagement, seeded from the At Dawn corpus/methodology; visibility (opaque vs legible) is a per-client governance choice | **LATER** |
 | FR-11.3 | Convert-and-enforce mode: client's existing standards converted into V2 rule records (agent-drafted, consultant-reviewed); opacity optionally protects client IP from their contractors | **LATER** |
 | FR-11.4 | Client-site deterministic-only container (signed, read-only) for code-can't-leave environments | **LATER** (design deferred per plan §7) |
-| FR-11.5 | Corpus formalization methodology executed as the engagement playbook — the nine-stage process in `formalization-methodology.md` (inventory → atomization → classification → tiering → enforcement tagging → exemplars → index sign-off → calibration → governance), hardened per engagement with its tooling ledger | **LATER** (methodology documented now; tooling built with first engagements) |
+| FR-11.5 | Corpus formalization methodology executed as the engagement playbook — the nine-stage process in `standards-conversion-methodology.md` (inventory → atomization → classification → tiering → enforcement tagging → exemplars → index sign-off → calibration → governance), hardened per engagement with its tooling ledger | **LATER** (methodology documented now; tooling built with first engagements) |
 
 ### FR-12 Agent Teams retrofit (standards v1 → v2)
 
