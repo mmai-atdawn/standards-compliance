@@ -217,6 +217,7 @@ Iteration cap: server tracks attempts per (project, branch) — after 2 failing 
 | 6.6 | Scout and embeddings retrieval are adoption-gated on the routing harness | Each routing stage must demonstrate recall gain on the harness before joining the pipeline — no speculative complexity |
 | 6.7 | Fail-open commit gate with warning | Server availability must not block all commits; golden rules + formatters still hold the floor; failures logged for admin |
 | 6.8 | Multi-tenancy (FR-11) deferred but namespaced from the start | `project` on every table/manifest today becomes `client/project` later without migration pain |
+| 6.9 | **Standards v2 is a standalone service; Agent Teams is its first customer, not a privileged sibling.** Agent Teams retrofits (FR-12) exclusively through the public contracts (§4 tools, §4.2 hooks) — no private endpoints, no Agent-Teams-specific response fields, no Agent Teams concepts (roles, rubrics, verdicts) in server schemas, and no reverse dependency (the server never assumes callers have a PM/gate structure). Ledger attribution stays generic (`trigger`/caller channel, extensible values). | Preserves the standalone-product option at zero cost: any org's agents, hooks, or CI integrate exactly as Agent Teams does. If a retrofit need cannot be expressed through the public contract, that is a design-review trigger, not a case for a back channel |
 
 ---
 

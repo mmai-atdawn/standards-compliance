@@ -141,6 +141,19 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-11.4 | Client-site deterministic-only container (signed, read-only) for code-can't-leave environments | **LATER** (design deferred per plan §7) |
 | FR-11.5 | Onboarding playbook as reusable engagement asset (corpus formalization → tiering → manifests → calibration → governance) | **LATER** (draft during first external engagement) |
 
+### FR-12 Agent Teams retrofit (standards v1 → v2)
+
+At Dawn Agent Teams (`atd-agent-team`) is the primary consumer: the construction layer invokes this standards layer. Its current `.standards`/manifest/full-document mechanism is standards enforcement **v1**; these requirements retrofit it to invoke this system (**v2**). See `product-overview.md` §8 for the seam-by-seam map.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-12.1 | Builder workspace commits gated by the standard pre-commit hook (FR-2) calling `/v1/audit` | **NOW** (deterministic-only until M3) |
+| FR-12.2 | Reviewer/auditor "Standards conformance" rubric rows backed by `audit_code` NCL transcription; gate LLM retains semantic rows | **NEXT** |
+| FR-12.3 | Builder per-role manifests replaced by golden rules + `get_guidance` contract in kickoff notes | **NEXT** |
+| FR-12.4 | `standards-map resolve` / `.standards` symlink / `adopt.sh` retired in favor of project registration + service reachability check at kickoff | **NEXT** |
+| FR-12.5 | Gate verdicts and NCLs flow into the violation ledger; `atd-outcome` consumes NCL evidence (one flywheel, captured once) | **NEXT** |
+| FR-12.6 | Client-corpus engagements route through the same engine via FR-11.3; contractual no-external-service engagements use FR-11.4 container | **LATER** |
+
 ---
 
 ## 3. Roadmap
@@ -164,12 +177,12 @@ FR-1.1–1.3, FR-2.1–2.4 (commit gate in tests-only mode)
 **Exit:** CampusHQ runs with golden rules + hooks, symlink removed; baseline measurement (5 tasks) recorded.
 
 ### Milestone 2 — Deterministic server (NOW, ~2–3 weeks)
-FR-3.1–3.3, FR-4.1–4.2, FR-5.1–5.2, FR-7.1–7.4, FR-8.1, FR-9.1–9.3, FR-10.1–10.3, FR-10.4 skeleton
+FR-3.1–3.3, FR-4.1–4.2, FR-5.1–5.2, FR-7.1–7.4, FR-8.1, FR-9.1–9.3, FR-10.1–10.3, FR-10.4 skeleton, FR-12.1 (Agent Teams builder commits through the gate, deterministic-only)
 **Exit:** `compliance-dev-ecs-api` live; commit gate calls `validate_code`; ledger recording from first audit; fingerprint tests green.
 **Sequencing note:** the rule index schema (FR-5.1) and ledger (FR-8.1) land here — before any LLM auditor — because later phases consume their accumulated data.
 
 ### Milestone 3 — Auditors, verification, routing v1 (NEXT, ~2–4 weeks)
-FR-5.3–5.7, FR-6.1–6.4, FR-2.5, FR-7.5, FR-8.2, FR-9.4, FR-10.4–10.7
+FR-5.3–5.7, FR-6.1–6.4, FR-2.5, FR-7.5, FR-8.2, FR-9.4, FR-10.4–10.7, FR-12.2–12.5 (Agent Teams gates, manifests, symlink retirement, ledger unification)
 **Exit:** end-to-end commit → deterministic + routed auditors + verification → NCL → fix loop, validated on 5 tasks; no leakage under adversarial testing; measured budgets in config.
 
 ### Milestone 4 — Rollout & measurement (LATER, ongoing)

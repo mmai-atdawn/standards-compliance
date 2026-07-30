@@ -282,31 +282,40 @@ sequenceDiagram
 - **Not runtime monitoring.** Pre-merge only.
 - **Multi-tenancy / client deployments** *(later)*: external-client modes (standards-as-a-service, client-corpus, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
 
-## 8. Calling context: At Dawn Agent Teams
+## 8. Calling context: At Dawn Agent Teams (the primary consumer)
 
-The flagship caller is **At Dawn Agent Teams** (`atd-agent-team`) — a governed team of AI coding sessions (PM, builder, reviewer/auditor gates) coordinated on the customer's machine. Its standards enforcement today is document-level: roles read mapped standards files in full (`agent-team-map.yaml` → per-role manifests), and the reviewer/auditor gates carry a blocking **"Standards conformance"** rubric row judged by the gate LLM reading the same documents.
+**At Dawn Agent Teams** (`atd-agent-team`) is At Dawn's software-construction system — a governed team of AI coding sessions (PM, builder, reviewer/auditor gates) working a ticket on the developer's machine. It is the primary consumer of this compliance system: **the construction layer invokes the standards layer.**
 
-### Call sites
+Two positioning facts follow. First, Agent Teams integrates exclusively through the public contracts in this document — it is the *first customer and reference integration*, not a privileged sibling (design decision 6.9 in `design-plan.md`). Second, and consequently, **Standards v2 is a standalone service by design**: any organization's agents, hooks, or CI can integrate exactly as Agent Teams does, with or without the construction layer. Nothing in this section is Agent-Teams-only mechanics; it is the worked example of the generic integration recipes in §5.
 
-| Agent Teams seam | Compliance system call | What changes |
+Agent Teams' current standards mechanism is **standards enforcement v1**: a `.standards` symlink to a standards repo, `agent-team-map.yaml` mapping documents to roles, roles reading mapped files in full, and gates carrying a blocking "Standards conformance" rubric row judged by the gate LLM reading the same documents. This system is **v2** — the evolution of that mechanism, replacing whole-document reading and LLM-judged conformance with deterministic checks, routed auditor contexts, adversarial verification, and a measured feedback loop. v1 is not a competing mode to preserve; it is the seam the retrofit replaces.
+
+### Retrofit map (v1 seam → v2 call)
+
+| Agent Teams v1 seam | v2 replacement | What improves |
 |---|---|---|
-| Reviewer / auditor rubric row "Standards conformance" (`skills/atd-agent-team-{reviewer,auditor}/RUBRIC.md`) | `POST /v1/audit` on the diff; gate transcribes the NCL into the rubric | The row's findings become deterministic-checked, routed, and verification-passed instead of judged from whole-document reading; gate LLM keeps the semantic rows |
-| Builder workspace commits | Standard git pre-commit hook (§5.1) | Violations caught at commit, before the gate ever runs |
-| `standards-map resolve` (kickoff) | Emits compliance-service mode when the engagement uses it | Role manifests shrink to golden rules + tool contract; full-document reading reserved for gates or dropped |
-| `atd-outcome` / audit record | NCLs are appended as evidence | Their per-client outcome flywheel and this system's violation ledger become one data spine |
+| Reviewer / auditor rubric row "Standards conformance" (`skills/atd-agent-team-{reviewer,auditor}/RUBRIC.md`) — gate LLM reads full documents and judges | `POST /v1/audit`; the gate transcribes the NCL into the rubric row and keeps its own semantic rows | Conformance becomes deterministic-checked + routed + verification-passed; findings stop depending on whole-corpus attention; catch rate becomes measurable |
+| Builder reads per-role manifests in full (`agent_team_workspace/standards/builder.md`) | Golden rules in the builder's context + `get_guidance(task_type)` at point of work | Attention budget respected; guidance arrives task-scoped instead of corpus-scale |
+| Builder workspace commits (unchecked until gate) | Standard git pre-commit hook (§5.1) → `/v1/audit` | Violations caught at commit, before a gate session ever spends tokens |
+| `.standards` symlink + `adopt.sh` + `standards-map resolve` | Project registration (§5.1): manifest + path patterns server-side; kickoff checks service reachability instead of symlink validity | No standards text distributed to the workspace at all; resolution becomes rule-level routing instead of document-level mapping |
+| `atd-outcome` / audit record | NCLs appended as evidence; gate verdicts and violations flow into the violation ledger | One data spine: Agent Teams' per-client outcome flywheel and the compliance ledger are the same flywheel, captured once |
 
-### The two modes (corpus ownership decides)
+### Corpus sources — one engine, two intakes
 
-Agent Teams' thesis commits to *"runs entirely on the customer's machines — no service of ours to reach"* and *"a gate a reviewer may not inspect is worthless."* The compliance system is hosted and opaque. These reconcile by who owns the corpus:
+Both corpus cases flow through the same v2 engine; ownership determines intake and visibility, not architecture:
 
-- **Client-owned standards** (Agent Teams' default): gates stay local and legible. The compliance system contributes the **client-site deterministic container** (FR-11.4) — checks compiled from *the client's* standards, signed, code-in/violations-out, no service to reach. This also upgrades Agent Teams against its own principle: "a boundary enforced by judgment is not a boundary" — today its conformance row *is* judgment; the container makes the mechanically-verifiable portion a mechanism.
-- **At Dawn corpus** (standards-as-a-service tier): gates call the hosted API. Citations change form — opaque `rule_id` + description + fix instead of "standard document §section" — and the engagement explicitly opts into a hosted dependency. This is a per-engagement product decision, not a default.
+- **At Dawn corpus** (standards-as-a-service): gates call the hosted API; responses carry opaque `rule_id` + description + fix. The gate's decisions remain fully explainable to the client — every finding cites file:line and a concrete fix — while the rule prose stays At Dawn IP.
+- **Client corpus** (formalize-and-enforce, FR-11.3): the client's standards are onboarded into the same index/routing/ledger machinery. Citations may then reference the client's own documents (their IP, their visibility choice). Where an engagement contractually requires *no external service*, the client-site deterministic container (FR-11.4) delivers the deterministic layer of the same engine on their infrastructure — a deployment shape of v2, not a survival of v1.
 
-### Known cross-product consistency notes
+### Why the retrofit strengthens Agent Teams' own thesis
 
-1. Agent Teams' `adopt.sh` / `.standards` symlink model is correct for **client-owned** corpora; for At Dawn's own repos the symlink was retired by this system's IP model. Internal dogfooding must not reintroduce it.
-2. Agent Teams' thesis flags its gate behavior as **unmeasured** ("no gate behaviour has been scored"). This system's golden suite, routing harness, and violation ledger are that missing measurement machinery — integrating them converts Agent Teams' "standards change what gates catch" claim from unmeasured to measured.
-3. Agent Teams' own authoring rule — "prefer 2–5 documents per role; a ten-document manifest means nothing gets read carefully" — is the attention budget stated informally. When a client's corpus outgrows it, document-level mapping stops scaling and rule-level routing (this system) is the continuation path.
+1. *"A boundary enforced by judgment is not a boundary"* — v1's conformance row is LLM judgment; v2 makes the mechanically-verifiable portion a deterministic mechanism, exactly the claim Agent Teams' regulated buyers want.
+2. Agent Teams' thesis flags gate behavior as **unmeasured** ("no gate behaviour has been scored"). v2's golden suite, routing harness, and ledger are precisely that measurement machinery — the retrofit converts "standards change what gates catch" from unmeasured to measured.
+3. Agent Teams' authoring rule — "prefer 2–5 documents per role; a ten-document manifest means nothing gets read carefully" — is the attention budget stated informally. v1's document-level mapping stops scaling as a corpus grows; rule-level routing is the designed continuation.
+
+### Retrofit sequencing (tracked as FR-12 in `functional-spec.md`)
+
+The retrofit lands with the compliance milestones: builder commit hook + deterministic gate backing at M2; `audit_code`-backed rubric rows and slim manifests at M3; symlink/`adopt.sh` retirement completes when the consuming engagement's corpus is onboarded.
 
 ## 9. Troubleshooting quick table
 
