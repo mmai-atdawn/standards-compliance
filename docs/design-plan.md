@@ -203,16 +203,16 @@ Iteration cap: server tracks attempts per (project, branch) — after 2 failing 
 
 ### 5.1 LLM invocation backends
 
-Everything around the LLM call — routing, composition, packing, templates, parsing, verification logic, NCL assembly, ledger writes — is deterministic code and backend-independent. Only inference is pluggable (`auditors/base.py`):
+Everything around the LLM call — routing, composition, packing, templates, parsing, verification logic, NCL assembly, ledger writes — is deterministic code and backend-independent. Only inference is pluggable (`auditors/base.py`), and **the backend is a client purchase decision**:
 
-| Backend | Mechanism | Economics | Permitted corpus |
-|---|---|---|---|
-| `api` (server-side) | Anthropic API (provider-swappable, FR-9.4); prompt-cached rule slices; measured budgets; central cost accounting | At Dawn pays per token (<$1/audit) | **Required for the At Dawn corpus** — rule slices never leave At Dawn infra; only the NCL does |
-| `cli` (client-side) | Drives the customer's installed coding-agent CLI headlessly (`claude -p` JSON output, `codex exec`, `gemini`), one process per auditor in parallel; structured-output parse + one retry; verification is a second call | Rides the customer's existing CLI subscription — zero marginal token cost (the Agent Teams economic model) | **Client corpus only** — a CLI call materializes the prompt (rule slices) in client-side transcripts/logs, so it is architecturally barred for the At Dawn corpus |
+| Backend | Mechanism | Billing |
+|---|---|---|
+| `api` | Server-side API calls (provider-swappable, FR-9.4); prompt-cached rule slices; measured budgets; parallel invocation | At Dawn-billed (hosted tier) **or** the client's own API key — chosen at purchase |
+| `session` | The audit executes inside the **client's own agent session** — the Agent Teams gate pattern: a reviewer/auditor terminal the client runs on their CLI subscription calls MCP tools to fetch its composed, packed auditor context and to submit candidate findings for deterministic validation + verification | The client's existing CLI subscription |
 
-The corpus-ownership axis that decides intake and visibility (product-overview §8) therefore also decides inference placement. The deterministic layer uses neither backend and runs anywhere free.
+**Prohibited: headless CLI driving.** V2 never invokes `claude -p` / `codex exec` / `gemini` programmatically as a service inference backend — puppeting a consumer subscription as an API substitute is ethically and contractually off-limits. The `session` backend is different in kind: the client's own interactive agent session does the auditing work (exactly as Agent Teams gate terminals already legitimately do), and V2 supplies context and validates output through the same public MCP contract as any other caller (decision 6.9).
 
-`cli`-backend engineering notes: (a) CLI cold-start stretches audit latency — measure against the 30s p95 target at gate cadence; (b) attention budgets become per *(backend, model)* and sweeps run through the same abstraction; (c) routing and golden harnesses must also run against `cli`; (d) client-side runs post NCLs and activation logs back to the ledger (or store locally in container mode); (e) programmatic CLI driving inherits Agent Teams' established posture.
+`session`-backend notes: (a) composed rule context surfaces inside the client's session transcript — acceptable because the corpus at a client site is the client's own (product-overview §8); visibility beyond the session remains a per-client governance choice; (b) attention budgets are per *(backend, model)* and sweeps run through the same abstraction; (c) findings return through a submit tool and pass the same verification + allowlist serialization as `api`-backend findings; (d) ledger and activation logging are written by the engine, never trusted from the session.
 
 **Caching design:** auditor contexts must be byte-stable across retry iterations — packing is deterministic for a given (rule-set version, diff domains), and the standards slice is placed before the diff with a cache breakpoint after the slice, so iteration 2 reuses the cached rules prefix (cost model in `competitive-advantages.md` §3 depends on this).
 

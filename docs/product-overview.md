@@ -280,7 +280,7 @@ sequenceDiagram
 - **No rule export.** There is no endpoint, flag, or prompt that returns standards text. Fingerprint tests enforce this on every deploy. Integrations that try to cache or reconstruct rules client-side are working against the product's IP boundary — and will break, since descriptions are worded per-violation.
 - **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain; the PostToolUse formatter hook assumes they're installed. The compliance system starts where linters stop.
 - **Not runtime monitoring.** Pre-merge only.
-- **Multi-tenancy / client deployments** *(later)*: external-client modes (standards-as-a-service, client-corpus, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
+- **Multi-tenancy / client deployments** *(later)*: external-client modes (author-for-client, convert-and-enforce, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
 
 ## 8. Calling context: At Dawn Agent Teams (the primary consumer)
 
@@ -300,12 +300,14 @@ Agent Teams' current standards mechanism is **standards enforcement v1**: a `.st
 | `.standards` symlink + `adopt.sh` + `standards-map resolve` | Project registration (§5.1): manifest + path patterns server-side; kickoff checks service reachability instead of symlink validity | No standards text distributed to the workspace at all; resolution becomes rule-level routing instead of document-level mapping |
 | `atd-outcome` / audit record | NCLs appended as evidence; gate verdicts and violations flow into the violation ledger | One data spine: Agent Teams' per-client outcome flywheel and the compliance ledger are the same flywheel, captured once |
 
-### Corpus sources — one engine, two intakes
+### The corpus at a client site is always the client's
 
-Both corpus cases flow through the same v2 engine; ownership determines intake and visibility, not architecture:
+Engineering standards applied at a client site are standards **created for that client** (authored by At Dawn as the engagement, seeded from At Dawn's corpus and methodology) or **converted from standards the client already owns** into V2's rule-record form (FR-11.2/11.3). Either way the deployed corpus is client-specific — there is no "renting At Dawn's corpus verbatim." At Dawn's own corpus plays two roles: the enforced corpus for At Dawn's internal repos, and the seed/template library that accelerates authoring client corpora.
 
-- **At Dawn corpus** (standards-as-a-service): gates call the hosted API; responses carry opaque `rule_id` + description + fix. The gate's decisions remain fully explainable to the client — every finding cites file:line and a concrete fix — while the rule prose stays At Dawn IP.
-- **Client corpus** (formalize-and-enforce, FR-11.3): the client's standards are onboarded into the same index/routing/ledger machinery. Citations may then reference the client's own documents (their IP, their visibility choice). Where an engagement contractually requires *no external service*, the client-site deterministic container (FR-11.4) delivers the deterministic layer of the same engine on their infrastructure — a deployment shape of v2, not a survival of v1.
+Two per-client choices follow, both made at purchase rather than by architecture:
+
+- **Visibility** — the opacity machinery is a governance dial, not an At Dawn IP wall: a client can keep their corpus opaque to *their* contractors (violations + fixes only), or fully legible. Where an engagement contractually requires *no external service*, the client-site deterministic container (FR-11.4) delivers the deterministic layer of the same engine on their infrastructure — a deployment shape of v2, not a survival of v1.
+- **Inference placement** — `api` backend (server-side; At Dawn-billed or the client's own API key) or `session` backend (the audit runs inside the client's own agent session on their CLI subscription — the Agent Teams gate pattern). See `design-plan.md` §5.1, including the explicit prohibition on headless CLI driving.
 
 ### Why the retrofit strengthens Agent Teams' own thesis
 

@@ -89,7 +89,7 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-6.3 | **Verification pass**: each candidate finding adversarially checked (distinct verifier prompt: "attempt to refute against actual code behavior") before entering the NCL; unverified findings dropped or downgraded | **NEXT** |
 | FR-6.4 | `audit_code` combines deterministic + verified LLM findings into one NCL (Non-Compliance List — the structured violation report, the only artifact returned to clients); iteration tracking, cap at 2 | **NEXT** |
 | FR-6.5 | Auditor prompt refinement loop from measured FP/FN rates | **LATER** (needs FR-8 data) |
-| FR-6.6 | Pluggable inference backend: `api` (server-side, provider-swappable — required for the At Dawn corpus) and `cli` (drives the customer's installed coding-agent CLI headlessly on their subscription — client-corpus engagements only; the Agent Teams economic model). See design-plan §5.1 | `api`: **NEXT** · `cli`: **LATER** |
+| FR-6.6 | Pluggable inference backend, chosen at client purchase: `api` (server-side, provider-swappable; At Dawn-billed or client's own API key) or `session` (audit executes inside the client's own agent session on their CLI subscription — Agent Teams gate pattern; engine serves composed context and validates submitted findings via MCP). Headless CLI driving (`claude -p` etc.) is prohibited as a service backend. See design-plan §5.1 | `api`: **NEXT** · `session`: **LATER** |
 
 ### FR-7 IP protection
 
@@ -137,8 +137,8 @@ This document is the requirements source of truth and implementation sequencer. 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-11.1 | Multi-tenant server: per-client corpus namespace, manifests, ledger isolation | **LATER** |
-| FR-11.2 | Standards-as-a-service mode: client enforces At Dawn corpus, never receives text | **LATER** |
-| FR-11.3 | Formalize-and-enforce mode: client corpus onboarded (agent-drafted rule records, consultant-reviewed); opacity protects client IP from their contractors | **LATER** |
+| FR-11.2 | Author-for-client mode: At Dawn authors the client's corpus as the engagement, seeded from the At Dawn corpus/methodology; visibility (opaque vs legible) is a per-client governance choice | **LATER** |
+| FR-11.3 | Convert-and-enforce mode: client's existing standards converted into V2 rule records (agent-drafted, consultant-reviewed); opacity optionally protects client IP from their contractors | **LATER** |
 | FR-11.4 | Client-site deterministic-only container (signed, read-only) for code-can't-leave environments | **LATER** (design deferred per plan §7) |
 | FR-11.5 | Onboarding playbook as reusable engagement asset (corpus formalization → tiering → manifests → calibration → governance) | **LATER** (draft during first external engagement) |
 
