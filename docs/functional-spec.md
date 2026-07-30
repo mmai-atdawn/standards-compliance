@@ -57,6 +57,8 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-3.2 | Check set 2a (PY-001, PY-002, DB-001, API-001, SEC-001), then 2b, then 2c per plan §Phase 2 | **NOW** |
 | FR-3.3 | Response in `{data, meta, error}` envelope; violations carry check_id, severity, file, line, description, fix — never rule prose | **NOW** |
 | FR-3.4 | Promotion pipeline: cluster confirmed LLM findings per rule; ≥90% single-signature rules become AST-check candidates; replay-validated against audit history before enforcement flag flips | **LATER** (needs FR-8 data) |
+| FR-3.5 | `enforcement: toolchain` rule class: commodity-lint-covered rules indexed for coverage accounting, never executed by V2; linter configs generatable from the index as an engagement deliverable | **NEXT** (index field at M2; config generation later) |
+| FR-3.6 | Check-pack distribution: custom deterministic checks compiled from the index into a signed, versioned artifact executable in client CI (or the FR-11.4 container); findings post back to the ledger via CI reporter | **LATER** |
 
 ### FR-4 Guidance & checklists
 

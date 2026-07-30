@@ -95,7 +95,9 @@ at-dawn-compliance/
   "domain": "database",
   "technologies": ["postgresql"],
   "severity": "critical",
-  "enforcement": "hybrid",            // deterministic | llm | hybrid
+  "enforcement": "hybrid",            // deterministic | llm | hybrid | toolchain
+                                       //   toolchain = covered by commodity lint config
+                                       //   (ruff/eslint/etc.); indexed for coverage, never executed by V2
   "always_load": true,                 // bypasses retrieval scoring (critical rules)
   "source": "postgresql.md#R3",       // server-side reference; NEVER serialized to clients
   "rule_text": "…",
@@ -210,9 +212,21 @@ Everything around the LLM call — routing, composition, packing, templates, par
 | `api` | Server-side API calls (provider-swappable, FR-9.4); prompt-cached rule slices; measured budgets; parallel invocation | At Dawn-billed (hosted tier) **or** the client's own API key — chosen at purchase |
 | `session` | The audit executes inside the **client's own agent session** — the Agent Teams gate pattern: a reviewer/auditor terminal the client runs on their CLI subscription calls MCP tools to fetch its composed, packed auditor context and to submit candidate findings for deterministic validation + verification | The client's existing CLI subscription |
 
-**Prohibited: headless CLI driving.** V2 never invokes `claude -p` / `codex exec` / `gemini` programmatically as a service inference backend — puppeting a consumer subscription as an API substitute is ethically and contractually off-limits. The `session` backend is different in kind: the client's own interactive agent session does the auditing work (exactly as Agent Teams gate terminals already legitimately do), and V2 supplies context and validates output through the same public MCP contract as any other caller (decision 6.9).
+**Headless CLI driving is vendor-policy-gated, and prohibited for Claude.** Driving `claude -p` programmatically as a service inference backend puppets a consumer subscription as an API substitute — off-limits. Other vendors' CLIs (Codex, Gemini) are neither assumed allowed nor assumed banned: a per-vendor adapter ships **only after a documented review of that vendor's terms confirms the usage**, and the review reference is recorded in the adapter. (A CLI billed against the client's own API key is economically just the `api` backend and is judged as such.) The `session` backend is different in kind regardless of vendor: the client's own interactive agent session does the auditing work (exactly as Agent Teams gate terminals already legitimately do), and V2 supplies context and validates output through the same public MCP contract as any other caller (decision 6.9).
 
 `session`-backend notes: (a) composed rule context surfaces inside the client's session transcript — acceptable because the corpus at a client site is the client's own (product-overview §8); visibility beyond the session remains a per-client governance choice; (b) attention budgets are per *(backend, model)* and sweeps run through the same abstraction; (c) findings return through a submit tool and pass the same verification + allowlist serialization as `api`-backend findings; (d) ledger and activation logging are written by the engine, never trusted from the session.
+
+### 5.2 Deterministic check placement — definition centralized, execution portable
+
+Three classes of deterministic checking, with different relationships to V2:
+
+| Class | Examples | Defined in | Executed in | Touches V2? |
+|---|---|---|---|---|
+| Commodity lint/format | ruff, eslint, biome, mypy, terraform fmt | The tool's public ruleset + repo config | Local hooks + client CI, as today | **Never at runtime.** Indexed as `enforcement: toolchain` for coverage accounting; the engagement may *generate* linter configs from the rule index as a consulting deliverable |
+| Custom deterministic checks | tenant filters, envelope shape, client-specific AST/regex patterns | **The rule index — always.** V2 compiles rule records into executable checks | Server-side by default (`/v1/validate`, `/v1/audit`); *or* distributed as a **check pack** — a signed, versioned build artifact (CI step or FR-11.4 container) running in client CI before merge | **Always at definition/compile time**; execution location is a deployment choice. Client-side execution posts findings to the ledger via a CI reporter (or accumulates locally in disconnected mode) |
+| LLM-judged rules | layering intent, transaction scope | The rule index | V2 pipeline only (`api` or `session` backend) | Always |
+
+Rule of thumb: **if an off-the-shelf tool with a public ruleset can enforce it, it stays in the toolchain; if it is client-specific and mechanical, V2 is the factory and the check pack is the product; if it needs judgment, it is V2 pipeline only.** The single source of truth is never split: check packs and generated linter configs are build artifacts of the index, so a standard "moving" to CI is a compilation target, not a fork.
 
 **Caching design:** auditor contexts must be byte-stable across retry iterations — packing is deterministic for a given (rule-set version, diff domains), and the standards slice is placed before the diff with a cache breakpoint after the slice, so iteration 2 reuses the cached rules prefix (cost model in `competitive-advantages.md` §3 depends on this).
 

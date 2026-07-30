@@ -278,7 +278,7 @@ sequenceDiagram
 - **Cost:** billed to At Dawn centrally; integrators don't meter per call. Don't poll `audit_code` in loops — it's designed for commit-boundary cadence, not per-keystroke.
 - **Determinism:** the same diff can produce slightly different *auditor* findings across runs (LLM stages); deterministic-layer findings are stable. Suppression/dedup should key on `(rule_id, file, line)`.
 - **No rule export.** There is no endpoint, flag, or prompt that returns standards text. Fingerprint tests enforce this on every deploy. Integrations that try to cache or reconstruct rules client-side are working against the product's IP boundary — and will break, since descriptions are worded per-violation.
-- **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain; the PostToolUse formatter hook assumes they're installed. The compliance system starts where linters stop.
+- **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain and your CI; the PostToolUse formatter hook assumes they're installed. Commodity lint never executes in V2 — it is indexed as `enforcement: toolchain` for coverage accounting only. Custom deterministic checks are *compiled by* V2 from the rule index and run server-side by default, or as a distributable check pack in your CI (design-plan §5.2) — either way the index stays the single source of truth.
 - **Not runtime monitoring.** Pre-merge only.
 - **Multi-tenancy / client deployments** *(later)*: external-client modes (author-for-client, convert-and-enforce, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
 
