@@ -9,6 +9,21 @@
 
 ---
 
+## Document status — addendum 2026-07-30
+
+This remains the strategy document. Since March, the market has validated the core architecture: Anthropic launched Code Review (2026-03-09) — a managed multi-agent reviewer with per-class agents and a verification pass — and every vendor (Anthropic, OpenAI, Google, Cursor, CodeRabbit, Greptile) converged on the distilled-rules paradigm this plan rejects. Companion documents now carry the current state:
+
+| Document | Carries |
+|---|---|
+| `competitive-advantages.md` | Verified vendor landscape and pricing; the three moats (cost, corpus-routing, consulting counter-positioning); pitch Q&A |
+| `routing-algorithms.md` | Elaboration of the tiered composition into rule-level routing: index, retrieval, budget-aware packing, deterministic promotion, eval harness |
+| `functional-spec.md` | Requirements with now/next/later roadmap — supersedes the phase work-lists here for implementation sequencing |
+| `design-plan.md` | Technical design: components, data models, interfaces, algorithms |
+
+Deltas against this plan's text: (1) the attention-budget citation in §1 is corrected to IFScale (arXiv 2507.11538) — the prior figure was a heuristic; (2) the auditor pipeline gains an adversarial **verification pass** between findings and the NCL (industry-validated false-positive control this plan lacked); (3) attention budgets are **measured per model**, not assumed; (4) the deferred CI gate can alternatively parse managed Code Review check-run output if that product is adopted at the PR layer; (5) the consulting engagement model (standards-as-a-service / formalize-and-enforce) is now an explicit business advantage; (6) corpus size needs re-measurement (~150KB measured March 2026; estimated ~150K lines July 2026).
+
+---
+
 ## 1. Problem Statement
 
 At Dawn has a comprehensive engineering standards system — 25 markdown documents totaling ~150KB — covering Python, API design, database patterns, multi-tenant isolation, Terraform, testing, and more. These standards are loaded into AI coding agents' context at session start via an AGENTS.md router file.
@@ -29,7 +44,7 @@ Agents frequently and unpredictably violate standards, even when the documents a
 
 Research findings (ICML 2025, ACL 2025, RuLES benchmark, HumanLayer analysis) identify the underlying mechanisms:
 
-- **Attention budget is finite.** Frontier thinking models can reliably follow ~150–200 instructions. Claude Code's system prompt consumes ~50. At Dawn's standards contain 500+ individual rules. The budget is exceeded 3–4× before the agent starts working.
+- **Attention budget is finite — and it is attention, not the context window, that binds.** The IFScale benchmark (arXiv 2507.11538, July 2025; 20 frontier models) shows instruction-following degrades measurably as instruction density rises: the best reasoning models hold near-perfect adherence only up to a critical density, and even top models fall to ~68% accuracy at 500 simultaneous *simple* instructions — with a primacy bias toward earlier instructions. Real engineering directives (conditional, semantic, cross-file) are harder than benchmark keyword rules, so the practical reliable count is lower. At Dawn's standards contain 600+ individual rules (measured March 2026: 119 top-level rules, 547 bullet-point directives, 146 anti-pattern items, 143 checklist items) — far past reliable territory regardless of window size. The exact per-model budget is measured empirically, not assumed (see `routing-algorithms.md` §2).
 - **Negative framing underperforms.** Empirically, positively framed rules ("always do X") achieve near-perfect adherence; negatively framed rules ("never do X") show high variance. At Dawn's standards are heavily weighted toward anti-pattern lists.
 - **Irrelevant rules dilute relevant ones.** As the number of rules that don't apply to the current task increases, the agent's ability to identify and apply the correct rule drops significantly.
 - **Self-audit doesn't work.** Asking the same agent that wrote the code to audit it is like asking the author to proofread their own novel — they see what they intended, not what they wrote.
@@ -59,96 +74,30 @@ These mitigations all operate within the same failing architecture: everything i
 
 ### Architecture diagram
 
-```
-┌─ EMPLOYEE MACHINE (local) ──────────────────────────────────┐
-│                                                             │
-│  ┌─────────────────────────────────────────────────────────┐ │
-│  │                   WRITING AGENT                         │ │
-│  │                 (Claude Code)                           │ │
-│  │                                                         │ │
-│  │  Context:                                               │ │
-│  │  ┌──────────────────┐                                   │ │
-│  │  │ Golden Rules      │  ← Minimal, positively framed,   │ │
-│  │  │ (~3KB, no full    │    does not expose full standards │ │
-│  │  │  standards prose) │    prose or anti-patterns         │ │
-│  │  └──────────────────┘                                   │ │
-│  │         │                                               │ │
-│  │         │ writes code         MCP tool calls            │ │
-│  │         ▼                    (over network)             │ │
-│  └─────────┼──────────────────────┼────────────────────────┘ │
-│            │                      │                          │
-│  ┌─────────┴────────────┐        │                          │
-│  │   Generated Code     │        │                          │
-│  └─────────┬────────────┘        │                          │
-│            │                     │                          │
-└────────────┼─────────────────────┼──────────────────────────┘
-             │                     │
-             │                     │ HTTPS / MCP over SSE
-             │                     │
-┌────────────┼─────────────────────┼──────────────────────────┐
-│  AT DAWN INFRASTRUCTURE (hosted, ECS Fargate)               │
-│            │                     │                          │
-│            │            ┌────────┴──────────────────────┐   │
-│            │            │   MCP COMPLIANCE SERVER       │   │
-│            │            │   (ECS service)               │   │
-│            │            │                               │   │
-│            │            │  Tools:                       │   │
-│            │            │  • validate_code(code, files) │   │
-│            │            │    → deterministic checks     │   │
-│            │            │    → returns violations only  │   │
-│            │            │    (rules not exposed)        │   │
-│            │            │                               │   │
-│            │            │  • get_guidance(task_type)     │   │
-│            │            │    → returns corrective       │   │
-│            │            │    patterns and examples       │   │
-│            │            │    (not full standards text)   │   │
-│            │            │                               │   │
-│            │            │  • get_checklist(task_type)    │   │
-│            │            │    → returns completion        │   │
-│            │            │    checklist items             │   │
-│            │            │                               │   │
-│            │            └────────┬──────────────────────┘   │
-│            │                     │                          │
-│            │ code sent           │ invokes                  │
-│            │ for audit           │                          │
-│            ▼                     ▼                          │
-│  ┌─────────────────────────────────────────────────────┐    │
-│  │              AUDITOR AGENTS                         │    │
-│  │         (server-side, API-invoked)                  │    │
-│  │                                                     │    │
-│  │  ┌───────────────────┐  ┌─────────────────────────┐ │    │
-│  │  │ Python +           │  │ Database +              │ │    │
-│  │  │ Architecture       │  │ Multi-Tenancy           │ │    │
-│  │  │                    │  │                         │ │    │
-│  │  │ Full standards     │  │ Full standards loaded   │ │    │
-│  │  │ loaded server-side │  │ server-side (never      │ │    │
-│  │  │ (never sent to     │  │ sent to client)         │ │    │
-│  │  │ client)            │  │                         │ │    │
-│  │  └───────────────────┘  └─────────────────────────┘ │    │
-│  │  ┌───────────────────┐  ┌─────────────────────────┐ │    │
-│  │  │ Infra + Secrets    │  │ Testing +               │ │    │
-│  │  │                    │  │ Observability            │ │    │
-│  │  └───────────────────┘  └─────────────────────────┘ │    │
-│  │                                                     │    │
-│  │  Output: NCL (violations + fix guidance only)       │    │
-│  │  → Returned to writing agent for remediation        │    │
-│  │  → Standards prose NEVER in the response            │    │
-│  └─────────────────────────────────────────────────────┘    │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐    │
-│  │  STANDARDS REPO (private, server-side only)         │    │
-│  │  at-dawn-standards/ — never cloned to employee      │    │
-│  │  machines or product repos                          │    │
-│  └─────────────────────────────────────────────────────┘    │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐    │
-│  │  CI INTEGRATION                                     │    │
-│  │  GitHub Actions calls validate_code via API         │    │
-│  │  as a required gate — same checks, no standards     │    │
-│  │  text in CI logs                                    │    │
-│  └─────────────────────────────────────────────────────┘    │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph EMP["EMPLOYEE MACHINE (local)"]
+        GR["Golden rules cheat sheet (~3KB)<br/>positively framed — no standards prose,<br/>no anti-patterns"]
+        WA["WRITING AGENT<br/>(Claude Code)"]
+        CODE["Generated code"]
+        GR --> WA
+        WA -- writes --> CODE
+    end
+
+    subgraph AD["AT DAWN INFRASTRUCTURE (hosted, ECS Fargate)"]
+        MCP["MCP COMPLIANCE SERVER (ECS service)<br/>validate_code — deterministic checks, violations only<br/>get_guidance — corrective patterns and examples<br/>get_checklist — completion checklist items"]
+        AUD["AUDITOR AGENTS (server-side, API-invoked)<br/>Python + Architecture — Database + Multi-Tenancy<br/>Infra + Secrets — Testing + Observability<br/>full standards loaded server-side only"]
+        STD[("STANDARDS REPO (private)<br/>at-dawn-standards — never cloned to<br/>employee machines or product repos")]
+        CI["CI INTEGRATION<br/>GitHub Actions calls validate_code via API<br/>as a required gate — no standards text in logs"]
+        MCP -- invokes --> AUD
+        AUD -- "loads full standards + anti-patterns" --> STD
+        MCP -- "loads compiled rules" --> STD
+        CI --- MCP
+    end
+
+    WA -- "MCP tool calls<br/>(HTTPS / SSE)" --> MCP
+    CODE -- "code sent for audit" --> AUD
+    AUD -- "NCL: violations + fix guidance only<br/>standards prose NEVER in the response" --> WA
 ```
 
 ### Runtime sequence diagram
@@ -336,66 +285,165 @@ Invokes the server-side auditor agents (see section C). Accepts the generated co
 
 This is the key IP protection tool: the writing agent sends code to the server, and gets back only "here's what's wrong and how to fix it." The standards that power the audit stay server-side.
 
-**Tool 2: `validate_code(code, standard_ids[])`**
+#### C. Auditor Agents (Server-Side, Dynamically Composed)
 
-Accepts a code string or file path and a list of standard rules to check. Runs deterministic checks and returns structured violations.
+LLM-based auditors that run on At Dawn's infrastructure, invoked via the MCP compliance server's `audit_code` tool. Each auditor is an Anthropic API call with dynamically composed standards context. The standards text never leaves the server — only the NCL (violation report) is returned to the client.
 
-Deterministic checks to implement (prioritized by frequency of violation):
+**Standards hierarchy:**
 
-| Check ID | Standard | What it catches | Method |
+Standards are organized into three tiers. The auditor orchestrator composes each auditor's context at runtime from these tiers, rather than loading a static set of documents.
+
+| Tier | What it contains | Scope | Example |
 |---|---|---|---|
-| `PY-001` | python.md R1 | `typing.Optional`, `typing.List`, `typing.Dict` usage | AST / regex |
-| `PY-002` | python.md R3 | Functions missing type hints on parameters or return | AST |
-| `PY-003` | python.md R6 | Raw Python exceptions (`ValueError`, `KeyError`) raised from service/repository layers | AST |
-| `PY-004` | python.md R8 | `os.environ.get()` outside `config.py` | AST / regex |
-| `DB-001` | postgresql.md R3 | Query on tenant-scoped table missing `client_id` filter | AST pattern match |
-| `DB-002` | postgresql.md R5 | `DELETE FROM` on business entity tables | SQL regex |
-| `DB-003` | postgresql.md R3 | Query missing `deleted_at IS NULL` filter | AST pattern match |
-| `DB-004` | postgresql.md R8 | `session.commit()` or `session.rollback()` inside repository methods | AST |
-| `API-001` | api-design.md R2 | Endpoint without version prefix `/v1/` | Route regex |
-| `API-002` | api-design.md R8 | camelCase field names in Pydantic response models | AST |
-| `API-003` | api-design.md R6 | Offset pagination parameters (`page=`, `page_size=`) | regex |
-| `SEC-001` | secrets-management.md R4 | Hardcoded strings matching secret patterns (connection strings, API keys) | regex |
-| `TF-001` | terraform.md R2 | Local state file references (missing backend config) | HCL parse |
-| `TS-001` | typescript-frontend.md R1 | `any` type usage | TS AST |
-| `TS-002` | typescript-frontend.md R4 | `useEffect` + `useState` for data fetching | TS AST |
+| **Tier 1 — Universal** | Principles, cross-cutting rules | All projects, all languages, all domains | PRINCIPLES.md P1: "design the data model first" |
+| **Tier 2 — Domain** | Technology-category rules that apply across implementations | All projects using this domain | "All tenant-scoped queries must filter by client_id" (true for PostgreSQL, Aurora, SQL Server) |
+| **Tier 3 — Implementation** | Technology-specific conventions and tooling | Projects using this specific technology | "Use Alembic for migrations" (PostgreSQL-specific; a Java project would use Flyway) |
 
-**Tool 3: `get_checklist(task_type)`**
+```mermaid
+flowchart TD
+    T1["Tier 1 — Universal"]
+    T1 --> T1a["Principles (P1–P10)"]
+    T1 --> T1b["Secrets & Config<br/>never hardcode, SSM patterns"]
+    T1 --> T1c["Architecture<br/>layering, dependency direction, response envelope"]
+    T1 --> T1d["Security baseline<br/>input validation, auth patterns"]
 
-Returns the relevant checklist from `checklists/` for the task type. Used by the writing agent before handoff to auditors.
+    T2["Tier 2 — Domain"]
+    T2 --> T2a["Database<br/>multi-tenancy, soft deletes,<br/>schema conventions, transactions"]
+    T2 --> T2b["API design<br/>versioning, pagination, error handling"]
+    T2 --> T2c["Compute / Services<br/>DI, exception hierarchy, config loading"]
+    T2 --> T2d["Testing<br/>isolation, coverage, factory pattern"]
+    T2 --> T2e["Infrastructure<br/>IaC, networking, deployment gates"]
 
-#### C. Auditor Agents (Server-Side)
+    T3["Tier 3 — Implementation<br/>(selected per project)"]
+    T3 --> T3a["Database: PostgreSQL<br/>future: Aurora, DynamoDB"]
+    T3 --> T3b["Languages: Python, TypeScript<br/>future: Java, Go"]
+    T3 --> T3c["Infrastructure: AWS + Terraform<br/>future: GCP, Azure"]
+    T3 --> T3d["Testing: pytest + factory_boy, Vitest<br/>future: JUnit"]
+```
 
-LLM-based auditors that run on At Dawn's infrastructure, invoked via the MCP compliance server's `audit_code` tool. Each auditor is an Anthropic API call with the relevant standards loaded as system context. The standards text never leaves the server — only the NCL (violation report) is returned to the client.
+**Auditor domains (one auditor per Tier 2 domain, plus cross-cutting):**
 
-**Four auditor clusters:**
+| Auditor | Tier 1 (always loaded) | Tier 2 (domain) | Tier 3 (per project) | Activates when |
+|---|---|---|---|---|
+| **Architecture** (cross-cutting) | PRINCIPLES.md | API design: envelope, layering, versioning | None — language-agnostic | Any source file in `api/`, `services/`, `schemas/`, `db/` |
+| **Secrets + Config** (cross-cutting) | PRINCIPLES.md P4 | Secrets management, env var classification | AWS SSM patterns (current) | Any file modified |
+| **Database** | PRINCIPLES.md P1 | Multi-tenancy, soft deletes, schema conventions, transaction boundaries | PostgreSQL + Alembic (current) | Files in `db/`, Alembic migrations |
+| **Language** | PRINCIPLES.md P3, P4, P9 | Exception hierarchy, config loading, dependency injection | Python (current), TypeScript (current) | Any `.py`, `.ts`, `.tsx` file |
+| **Infrastructure** | PRINCIPLES.md P4, P7 | IaC, networking, deployment | AWS + Terraform (current) | `.tf`, `docker-compose.yml`, CI workflows |
+| **Testing** | PRINCIPLES.md P5, P8 | Test isolation, coverage, factory pattern | pytest + factory_boy (current) | Files in `tests/`, test fixtures |
 
-| Auditor | Standards loaded (server-side) | Activates when |
+**Instruction budget per auditor:**
+
+A measured count of At Dawn's current standards shows 600+ individual directives loaded when an agent reads all documents — far beyond any measured reliable-adherence range (see the IFScale findings in §1; per-auditor budgets are measured empirically per model, `routing-algorithms.md` §2).
+
+The tiered auditor model reduces each agent's instruction load to well within the budget:
+
+| Auditor | Tier 1 | Tier 2 | Tier 3 | Estimated total | vs. budget |
+|---|---|---|---|---|---|
+| **Architecture** | ~10 | ~25 | 0 | **~35** | 23% of budget |
+| **Secrets + Config** | ~5 | ~25 | ~15 | **~45** | 30% of budget |
+| **Database** | ~5 | ~35 | ~35 | **~75** | 50% of budget |
+| **Language (Python)** | ~15 | ~20 | ~30 | **~65** | 43% of budget |
+| **Infrastructure** | ~10 | ~25 | ~45 | **~80** | 53% of budget |
+| **Testing** | ~10 | ~20 | ~30 | **~60** | 40% of budget |
+
+Every auditor is comfortably within the attention budget, and each has a simpler task than the writing agent — its only job is to find violations, not simultaneously solve a coding problem. The single-purpose focus means effective attention available for the instructions is higher than for a multi-tasking writing agent.
+
+The heaviest auditors (Database ~75, Infrastructure ~80) are at the upper end but still well under the ceiling. If any auditor grows too large as standards expand, the tiered model provides a natural decomposition path: split the Tier 2 domain into sub-domains (e.g., Infrastructure → Compute + Networking).
+
+**Dynamic composition algorithm:**
+
+The orchestrator assembles each auditor's context at runtime rather than using static document assignments.
+
+```
+on_commit(staged_files):
+  
+  # Step 1: Map files to domains (deterministic, based on file paths)
+  activated_domains = set()
+  for file in staged_files:
+    activated_domains.add(domain_from_path(file))
+  
+  # Step 2: Always add cross-cutting auditors if source files changed
+  auditors_to_run = []
+  if any_source_files(staged_files):
+    auditors_to_run += ["architecture", "secrets"]
+  
+  # Step 3: Add domain-specific auditors
+  for domain in activated_domains:
+    auditors_to_run.append(domain)
+  
+  # Step 4: Compose context per auditor from three tiers
+  for auditor in auditors_to_run:
+    context = []
+    
+    # Tier 1: universal principles (always present)
+    context.append(tier1_rules[auditor])
+    
+    # Tier 2: domain rules (present if they exist for this domain)
+    if auditor in tier2_rules:
+      context.append(tier2_rules[auditor])
+    
+    # Tier 3: implementation-specific (selected from project manifest)
+    tech = project_manifest.get(auditor.domain)
+    if tech and tech in tier3_rules.get(auditor, {}):
+      context.append(tier3_rules[auditor][tech])
+    
+    invoke_auditor(auditor, context, staged_files)
+```
+
+**Graceful handling of missing tiers:**
+
+The algorithm loads whatever tiers are available and skips those that don't exist. This is the normal case when adopting a new technology:
+
+- **Tier 3 missing** (most common): You add Java but haven't written `java.md` yet. The Language auditor fires with Tier 1 (principles) + Tier 2 (exception hierarchy, config loading). It catches domain-level violations without knowing JUnit or Spring conventions. Less precise, but not broken.
+- **Tier 2 missing** (new domain): You adopt event-driven messaging and write Kafka-specific rules (Tier 3) before abstracting the domain layer. The auditor loads Tier 1 + Tier 3. Principles still apply, implementation rules still apply.
+- **Tier 1 always present** — PRINCIPLES.md is the foundation; it's never missing.
+
+**Project technology manifest:**
+
+Each project declares its technology stack in a simple manifest consumed by the orchestrator:
+
+```json
+{
+  "project": "campushq",
+  "technologies": {
+    "language": ["python", "typescript"],
+    "database": ["postgresql"],
+    "infrastructure": ["aws", "terraform"],
+    "testing": ["pytest", "vitest"]
+  }
+}
+```
+
+When the Database auditor fires for CampusHQ, it looks up `database: postgresql` and loads PostgreSQL Tier 3 rules. When a future project declares `database: dynamodb`, the same auditor loads DynamoDB Tier 3 rules. The auditor itself doesn't change — only the Tier 3 input does.
+
+**Adding a new technology or domain:**
+
+| Change | What to do | Code deployment needed? |
 |---|---|---|
-| **Python + Architecture** | python.md, api-design.md, security.md | Any `.py` file modified in `api/`, `services/`, `schemas/`, `exceptions.py` |
-| **Database + Multi-Tenancy** | postgresql.md, multi-tenant-data-access.md | Any `.py` file modified in `db/`, any Alembic migration |
-| **Infrastructure + Secrets** | terraform.md, aws-infrastructure.md, secrets-management.md, environment-variables.md, shared-networking.md | Any `.tf` file, any `docker-compose.yml`, any CI workflow |
-| **Testing + Observability** | testing.md, observability.md | Any file in `tests/`, any test fixture or factory |
+| New Tier 3 (e.g., add `java.md`) | Write the document, add to standards repo, register in `standards_index.json` | No — data change only |
+| New Tier 2 domain (e.g., add "messaging") | Write domain rules, register domain in `standards_index.json`, create auditor template, add file path patterns to domain mapping | No — data change only |
+| New project using existing technologies | Create project manifest with technology selections | No — data change only |
 
-**How it works:**
+**How it works end-to-end:**
 
-1. Writing agent calls `audit_code` via MCP, sending the modified code files
-2. The compliance server determines which auditors to invoke based on file paths
-3. Each auditor receives: the code files + the full standards for its cluster (loaded from the server-side standards repo) + the NCL output format spec
-4. Each auditor is an Anthropic API call (Claude Sonnet for cost efficiency) with standards in the system prompt and code in the user prompt
-5. Auditors run in parallel
-6. The server combines NCLs and returns only the violations + fix guidance to the writing agent
-7. The writing agent fixes violations and re-submits (max 2 iterations)
+1. Pre-commit hook fires, sends staged files to compliance server
+2. Orchestrator reads `standards_index.json` and the project's technology manifest
+3. Maps staged files to activated domains via file path patterns
+4. For each activated auditor: composes Tier 1 + Tier 2 + Tier 3 context from the standards repo
+5. Invokes auditors in parallel via Anthropic API (Claude Sonnet)
+6. Combines NCLs, strips standards text
+7. Returns violations + fix guidance to the writing agent
 
 **NCL response shape (returned to writing agent via MCP):**
 
 ```json
 {
   "data": {
-    "auditors_invoked": ["python-architecture", "database-multitenancy"],
+    "auditors_invoked": ["architecture", "secrets", "database", "language"],
     "violations": [
       {
-        "auditor": "database-multitenancy",
+        "auditor": "database",
         "rule_id": "DB-TENANT-001",
         "severity": "critical",
         "file": "src/campushq/db/repositories/agent_repository.py",
@@ -417,12 +465,12 @@ Note: the `rule_id` is an opaque identifier. The auditor references are internal
 
 **Feedback loop:**
 
-1. Writing agent calls `audit_code` via MCP after completing the task
-2. Auditors run server-side in parallel
-3. Combined NCL is returned to the writing agent
-4. Writing agent fixes all violations using the `fix` guidance in the NCL
-5. Writing agent calls `audit_code` again on the modified files
-6. Maximum 2 iterations — if violations persist after 2 rounds, the NCL is flagged for human review
+1. Pre-commit hook intercepts `git commit` and sends staged files to compliance server
+2. Orchestrator composes auditor contexts and runs auditors server-side in parallel
+3. Combined NCL is returned to the writing agent via the hook
+4. If violations found: commit is blocked, writing agent sees NCL with fix instructions
+5. Writing agent fixes violations and attempts to commit again
+6. Maximum 2 iterations — if violations persist after 2 rounds, commit is allowed but NCL is logged server-side for Michael's review
 
 #### D. Standards Document Restructuring
 
@@ -477,7 +525,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
          {
            "matcher": "Write|Edit|MultiEdit",
            "hooks": [{ "type": "command",
-             "command": "ruff check --fix $FILEPATH && ruff format $FILEPATH",
+             "command": "python .claude/hooks/format-dispatch.py",
              "timeout": 10000
            }]
          }
@@ -485,7 +533,41 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
      }
    }
    ```
-   This runs Ruff automatically after every file write — the agent cannot skip or forget it. Formatting and import ordering violations are caught deterministically with zero reliance on the agent's attention. Latency is ~200ms per edit, unnoticeable.
+
+   The hook calls a dispatch script that routes to the correct formatter based on file extension:
+
+   ```python
+   #!/usr/bin/env python3
+   """Format dispatch — routes to the correct linter/formatter by file type."""
+   import sys, os, subprocess, json
+
+   input_data = json.load(sys.stdin)
+   filepath = input_data.get("tool_input", {}).get("file_path", "")
+   if not filepath:
+       sys.exit(0)
+
+   ext = os.path.splitext(filepath)[1]
+
+   FORMATTERS = {
+       ".py":  ["ruff", "check", "--fix", "{f}", "&&", "ruff", "format", "{f}"],
+       ".ts":  ["npx", "biome", "check", "--write", "{f}"],
+       ".tsx": ["npx", "biome", "check", "--write", "{f}"],
+       ".tf":  ["terraform", "fmt", "{f}"],
+       # Add new languages here:
+       # ".java": ["google-java-format", "--replace", "{f}"],
+       # ".go":   ["gofmt", "-w", "{f}"],
+   }
+
+   if ext in FORMATTERS:
+       cmd = " ".join(FORMATTERS[ext]).replace("{f}", filepath)
+       subprocess.run(cmd, shell=True)
+
+   sys.exit(0)
+   ```
+
+   This is designed for multi-language from the start. When a new language is added (Java, Go, etc.), the only change is adding one line to the `FORMATTERS` dictionary and installing the formatter tool. The hook configuration itself never changes.
+
+   Formatting and import ordering violations are caught deterministically with zero reliance on the agent's attention. Latency is ~200ms per edit, unnoticeable.
 
    **PreToolUse hook — block git commit until compliance checks pass:**
    ```json
@@ -519,7 +601,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
 
    | When | Mechanism | Deterministic? | Latency |
    |---|---|---|---|
-   | Every file edit | PostToolUse hook → Ruff | Yes | ~200ms, unnoticeable |
+   | Every file edit | PostToolUse hook → format dispatch (Ruff, Biome, gofmt, etc. by file extension) | Yes | ~200ms, unnoticeable |
    | Git commit attempt | PreToolUse hook → tests + compliance audit | Yes — blocks commit | 10-30s, only at commit time |
    | Mid-session (on demand) | `/audit` slash command | No — you choose | 10-30s when invoked |
    | PR opened | CI gate → compliance API | Yes — blocks merge | Async in CI (later phase) |
@@ -540,10 +622,74 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
    - MCP over SSE endpoint for Claude Code connections
    - REST API endpoint for CI integration (same validation logic, different transport)
    - Authentication via API key (stored in SSM at `/compliance/{env}/api/api-keys`)
+   - **Audit logging:** Every `audit_code` call logs the full, unscreened auditor responses server-side (CloudWatch), including standards references, auditor reasoning, and any prose the stripping logic removes. The MCP response is always stripped — there is no verbose flag or mechanism to return unscreened output to the client. This is an invariant of the API contract.
+   - **Admin endpoint** for debugging auditor behavior:
+     ```
+     GET /admin/v1/audit-log/{request_id}
+     Authorization: Bearer ${ADMIN_API_KEY}
+     ```
+     Returns the full unscreened auditor response for a specific audit run. The admin API key is separate from employee API keys, stored in SSM at `/compliance/{env}/admin/api-key`, accessible only to Michael. This endpoint is REST-only — not exposed through MCP. Use it to diagnose false positives, tune auditor prompt templates, and verify that the stripping logic is working correctly.
 
-3. Implement `validate_code` tool — start with the top-priority deterministic checks:
-   - **Phase 2a (first 5 checks):** PY-001, PY-002, DB-001, API-001, SEC-001
-   - **Phase 2b (next 5 checks):** DB-002, DB-003, DB-004, PY-003, PY-004
+3. Implement `validate_code` tool — the deterministic validation engine.
+
+   **What "deterministic" means here:** These are code-based checks that analyze source files and return pass/fail with zero ambiguity, zero LLM involvement, and zero cost per invocation. They run on the compliance server at commit time (triggered by the PreToolUse hook from Phase 1), not on every file edit. The PostToolUse hook on file edits runs only the language-appropriate formatter (Ruff for Python, Biome for TypeScript, etc.) — it knows nothing about At Dawn's standards.
+
+   **How rules go from prose to code:**
+
+   Nothing automatically extracts rules from the standards documents and turns them into checks. This is manual engineering: you identify which rules are mechanically verifiable, an agent implements the check under your direction.
+
+   The process per check:
+   1. Read the standard and identify a rule that can be verified by examining code structure alone
+   2. Write a violating fixture file (code that should fail the check)
+   3. Write a compliant fixture file (code that should pass)
+   4. The agent implements the check function until both tests pass
+   5. Review for false positives on edge cases
+
+   Example — turning postgresql.md R3 into check DB-001:
+
+   The standard says: "Every query that accesses tenant-scoped data must filter by `client_id`."
+
+   This is mechanically verifiable because you can parse the code and look for SQLAlchemy query chains on tenant-scoped models that don't include a `client_id` filter. The check uses **AST (Abstract Syntax Tree) analysis** — Python's `ast` module reads source code and converts it into a structured tree representing the code's syntax. You can walk that tree and ask: "Is there a `.query(Agent)` call that doesn't have `.filter(Agent.client_id == ...)` in its chain?"
+
+   AST analysis is more reliable than plain text search (regex) because it understands code structure — it won't match patterns inside comments, strings, or unrelated code. Regex works for simpler checks like finding hardcoded secret patterns (SEC-001) or `typing.Optional` imports (PY-001).
+
+   **Which rules are deterministic and which are not:**
+
+   The dividing line: can you write a function that takes source code as input and returns pass/fail with zero ambiguity? If yes, deterministic. If it requires understanding intent, context across files, or architectural judgment, it's LLM-auditor territory (Phase 3).
+
+   **Deterministic (verified by code, implemented here):**
+
+   | Check | Standard | What it looks for | Method |
+   |---|---|---|---|
+   | PY-001 | python.md R1 | `typing.Optional`, `typing.List`, `typing.Dict` usage | AST: find imports from `typing` module |
+   | PY-002 | python.md R3 | Functions missing type hints on parameters or return | AST: walk function definitions, check all annotations exist |
+   | PY-003 | python.md R6 | Raw exceptions (`ValueError`, `KeyError`) raised from service/repository layers | AST: find `raise ValueError(...)` in files under `services/` or `repositories/` |
+   | PY-004 | python.md R8 | `os.environ.get()` outside `config.py` | AST + file path: find `os.environ` calls, check file isn't `config.py` |
+   | DB-001 | postgresql.md R3 | Query on tenant-scoped table missing `client_id` filter | AST: find query chains, check for `client_id` in filter |
+   | DB-002 | postgresql.md R5 | `DELETE FROM` on business entity tables | Regex on SQL strings in code |
+   | DB-003 | postgresql.md R3 | Query missing `deleted_at IS NULL` filter | AST: same pattern as DB-001 but checking for `deleted_at` |
+   | DB-004 | postgresql.md R8 | `session.commit()` or `session.rollback()` inside repository methods | AST + file path: find commit/rollback calls in files under `repositories/` |
+   | API-001 | api-design.md R2 | Endpoint without version prefix `/v1/` | Regex on FastAPI route decorators |
+   | API-002 | api-design.md R8 | camelCase field names in Pydantic response models | AST: inspect Pydantic model field names |
+   | API-003 | api-design.md R6 | Offset pagination parameters (`page=`, `page_size=`) | Regex: find `page=` or `page_size=` in query parameter definitions |
+   | SEC-001 | secrets-management.md R4 | Hardcoded strings matching secret patterns (connection strings, API keys) | Regex: patterns matching `postgresql://`, `sk-`, `Bearer` in string literals |
+   | TF-001 | terraform.md R2 | Local state file references (missing backend config) | HCL parse: check for `backend` block |
+   | TS-001 | typescript-frontend.md R1 | `any` type usage | TypeScript AST or regex |
+   | TS-002 | typescript-frontend.md R4 | `useEffect` + `useState` for data fetching | TypeScript AST: find `useEffect` containing `fetch` or `axios` calls |
+
+   **Not deterministic (requires LLM auditor, implemented in Phase 3):**
+
+   | Rule | Why it can't be mechanized |
+   |---|---|
+   | Business logic in the API layer | No syntactic marker distinguishes "business logic" from "routing" — requires understanding intent |
+   | Correct architectural layering | Can find imports, but whether a dependency is legitimate (type hints, test fixtures) or a violation requires judgment |
+   | Response envelope content correctness | Can check structure exists, but can't verify the content conforms without domain understanding |
+   | Appropriate exception usage in context | Can check custom exceptions exist, but whether they're used correctly requires understanding the business scenario |
+   | Transaction boundaries at the right level | Can find `get_db_session()` calls, but whether the scope is correct requires architectural reasoning |
+
+   **Implementation priority** — start with the highest-impact checks first:
+   - **Phase 2a (first 5):** PY-001, PY-002, DB-001, API-001, SEC-001
+   - **Phase 2b (next 5):** DB-002, DB-003, DB-004, PY-003, PY-004
    - **Phase 2c (remaining):** API-002, API-003, TF-001, TS-001, TS-002
 
 4. Implement `get_guidance` tool — curate corrective code snippets for each task type. Review each snippet to ensure it shows the correct pattern without exposing the full rule system.
@@ -575,47 +721,64 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
 
 **Effort:** 1–2 weeks
 **Dependency:** Phase 2 complete (compliance server is running)
-**Deliverable:** `audit_code` MCP tool operational, invoking server-side LLM auditors with full standards context. End-to-end feedback loop working.
+**Deliverable:** `audit_code` MCP tool operational, invoking dynamically composed server-side LLM auditors. End-to-end feedback loop working via pre-commit hook.
 
-**Why specialists from the start (not a single generalist first):**
+**Why domain-specialist auditors from the start (not a single generalist):**
 
-A single auditor loading all 25 standards (~150KB) into its context would recreate the exact attention budget problem this architecture is designed to solve. The auditor would exhibit the same selective attention failures as the writing agent — missing violations because it can't attend to 500+ rules simultaneously. Specialist auditors each load only 2–5 related documents (~20–40KB), staying well within the reliable attention range.
-
-The Google DeepMind scaling study (180 configurations) found that specialist teams improved performance by 80.9% on parallelizable tasks like code review, where security, architecture, and style are independent concerns. Your standards have natural cluster boundaries that align with this research. Building a generalist first would mean running with degraded compliance until you split, and throwing away prompt engineering work that doesn't transfer to specialists.
-
-The risk of shipping specialists from the start — that the feedback loop mechanics might not work — is mitigated by validating the plumbing with minimal prompt engineering first, then refining auditor prompts iteratively based on false positive and false negative rates.
+A single auditor loading all 25 standards (~150KB) into its context would recreate the exact attention budget problem this architecture is designed to solve. The tiered composition model keeps each auditor's context to ~25–50KB by loading only its Tier 1 + Tier 2 + Tier 3 rules. The Google DeepMind scaling study (180 configurations) found that specialist teams improved performance by 80.9% on parallelizable tasks like code review. Code review is inherently parallelizable — architecture, security, database, and language concerns are independent.
 
 **Work:**
 
-1. Implement the four auditor clusters as Anthropic API call templates on the compliance server. Each auditor is a function that:
-   - Loads the relevant standards from the server-side `at-dawn-standards` repo into the system prompt
-   - Loads the anti-pattern lists for its cluster (this is where they belong — in the auditor context, not the writer context)
-   - Receives the submitted code files as the user prompt
-   - Returns a structured NCL
+1. Build the `standards_index.json` — the rule registry that tags every rule with its tier, domain, and technology applicability. This is the data structure the orchestrator uses to compose auditor contexts dynamically.
 
-2. Implement the `audit_code` MCP tool on the compliance server:
-   - Accepts file paths and code content from the writing agent
-   - Determines which auditors to invoke based on file paths
+2. Create the CampusHQ technology manifest (`project_manifest.json`) declaring the project's technology stack (python, typescript, postgresql, aws, terraform, pytest, vitest).
+
+3. Implement the auditor orchestrator on the compliance server:
+   - Reads `standards_index.json` and the project manifest
+   - Maps staged files to activated domains via file path patterns
+   - Composes each auditor's context from Tier 1 + Tier 2 + Tier 3 (gracefully skipping missing tiers)
+   - Invokes activated auditors in parallel via Anthropic API (Claude Sonnet)
+   - Combines NCLs, strips standards text from responses
+   - Returns violations + fix guidance only
+
+4. Generate and refine the six auditor prompt templates (Architecture, Secrets, Database, Language, Infrastructure, Testing). Each template has three parts:
+
+   **Part 1 — Scaffolding (identical across all auditors, written once):**
+   - Role definition: "You are a compliance auditor. Review the submitted code against the standards loaded below."
+   - Output format: the NCL JSON schema (violations, severity, file, line, description, fix)
+   - IP protection instructions: "Never include standards text, rule prose, or document names in your response"
+   - Focus constraint: "Report violations only — do not comment on compliant code"
+
+   **Part 2 — Standards context (injected at runtime by the orchestrator, not authored):**
+   - The Tier 1 + Tier 2 + Tier 3 content for this domain, composed dynamically from the standards repo
+   - This is not part of the template — the orchestrator inserts it between the scaffolding and the domain instructions
+
+   **Part 3 — Domain-specific audit instructions (generated from existing standards, then refined):**
+   - These tell the auditor what to prioritize — which violations are critical, which patterns are most commonly missed, where to focus attention
+   - **Source material:** The anti-pattern sections at the end of each standards document already contain this information. The "Agents must never generate the following" lists, the `CRITICAL_CONSTRAINTS.md` items, and the checklist verification questions are all audit instructions written in prose form.
+   - **Generation process:** An agent reads the relevant standards documents for each domain and extracts the anti-patterns, the "must never" lists, and the critical checklist items into structured audit instructions. This is a drafting step — the agent generates, Michael reviews and adjusts emphasis.
+   - **Example (Database domain):** The agent reads `postgresql.md` anti-patterns and `multi-tenant-data-access.md` patterns and produces: "CRITICAL: Verify every query on a tenant-scoped table includes a `client_id` filter. CRITICAL: Verify every query on a soft-deletable table includes `deleted_at IS NULL`. HIGH: Verify no `session.commit()` or `session.rollback()` inside repository methods. HIGH: Verify no `DELETE FROM` on business entity tables."
+
+   **Refinement loop:** The initial domain instructions are an educated extraction from the standards — effectively a hypothesis about what the auditor should focus on. Phase 6 (Continuous Learning System) feeds violation data back into these templates: if the Database auditor consistently misses a particular violation type, its domain instructions are updated to emphasize that pattern. If it consistently produces false positives on another, that instruction is relaxed or removed.
+
+5. Implement the `audit_code` MCP tool that ties it together:
+   - Accepts file paths and code content from the pre-commit hook
    - Runs deterministic validation (`validate_code`) first
-   - Runs relevant LLM auditors in parallel via Anthropic API
-   - Combines deterministic violations + LLM audit findings into a single NCL
-   - Strips any standards text from auditor responses before returning to the client
-   - Returns only: violations, fix guidance, pass/fail status
+   - Invokes the orchestrator for LLM-based auditing
+   - Combines deterministic + LLM violations into a single NCL
+   - Returns to the pre-commit hook
 
-3. Implement the feedback loop via the pre-commit hook (from Phase 1):
-   - Upgrade the Phase 1 pre-commit hook to call the compliance server's `audit_code` endpoint
+6. Upgrade the Phase 1 pre-commit hook to call the compliance server's `audit_code` endpoint:
    - When the writing agent attempts `git commit`, the hook sends staged files to the server
    - The server runs deterministic checks + LLM auditors and returns the combined NCL
-   - If violations are found, the commit is blocked and Claude sees the violation report with fix instructions
-   - Claude fixes the violations and attempts to commit again
+   - If violations are found, the commit is blocked and the agent sees the violation report with fix instructions
+   - The agent fixes the violations and attempts to commit again
    - The compliance server tracks iteration count and caps at 2
-   - After 2 failed audits, the NCL is logged server-side for Michael's review and the commit is allowed through (to avoid blocking work indefinitely)
+   - After 2 failed audits, the NCL is logged server-side for Michael's review and the commit is allowed through
 
-   This replaces the earlier approach of relying on CLAUDE.md instructions to call `audit_code` — the pre-commit hook makes auditing deterministic rather than optional.
+7. Security review: verify that no standards text leaks through any response path. Test with adversarial prompts (writing agent asking the compliance server to return the underlying rules).
 
-4. Security review: verify that no standards text leaks through any response path. Test with adversarial prompts (writing agent asking the compliance server to return the underlying rules).
-
-**Validation:** Run 5 coding tasks end-to-end through the full pipeline, each ending with a git commit attempt. Measure: (a) does the pre-commit hook invoke `audit_code` on every commit, (b) violation detection rate vs. manual human review, (c) fix success rate after remediation loop (does Claude fix violations and successfully commit on retry), (d) confirm no standards text in any client-side logs or conversation history.
+**Validation:** Run 5 coding tasks end-to-end through the full pipeline, each ending with a git commit attempt. Measure: (a) does the pre-commit hook invoke `audit_code` on every commit, (b) violation detection rate vs. manual human review, (c) fix success rate after remediation loop (does the agent fix violations and successfully commit on retry), (d) confirm no standards text in any client-side logs or conversation history.
 
 ### Phase 4: Cross-Product Rollout
 
@@ -639,6 +802,17 @@ The risk of shipping specialists from the start — that the feedback loop mecha
    - When a standard is updated → update the corresponding validation rule, guidance snippet, and/or golden rule
    - Compliance server deployments follow the same dev → prod promotion as other ECS services
    - Auditor prompt templates are version-controlled in `at-dawn-compliance` and reviewed by Michael
+   - Add a `standards_index.json` consistency test to CI: verify every rule ID referenced in the index exists in the standards repo, every auditor template references valid domains, and every file path pattern maps to a registered domain
+
+   **New trigger — "A new technology domain is adopted":**
+
+   When a new technology category is adopted that doesn't fit an existing auditor's scope (e.g., event-driven messaging, mobile development, ML pipelines), follow this checklist:
+
+   - [ ] Write the Tier 2 domain rules — the technology-category rules that apply across implementations within the domain. Michael authors and approves (same governance as any new standards document).
+   - [ ] Register the domain in `standards_index.json` — add the domain entry with tier, rule IDs, and file path activation patterns. This is a JSON edit; an agent can draft it from the new domain document.
+   - [ ] Create the auditor prompt template — generate the domain-specific audit instructions by extracting anti-patterns and critical checks from the new domain document. Agent drafts, Michael reviews.
+   - [ ] Verify the orchestrator activates the new auditor — run test cases with files matching the new domain's path patterns and confirm the new auditor is invoked with the correct tiered context.
+   - [ ] No code deployment required — the orchestrator reads the index and templates dynamically.
 
 **Deferred: CI gate as a required PR check.** Adding the compliance server's REST API as a GitHub Actions gate on every PR is a natural defense-in-depth layer, but it should be validated after the earlier gates (hooks + MCP + auditors) are proven. If those layers catch 95%+ of violations before code is committed, the CI gate may be unnecessary overhead. Evaluate after Phase 5 has produced violation data showing where violations are still slipping through.
 
@@ -651,7 +825,7 @@ The risk of shipping specialists from the start — that the feedback loop mecha
 **Work:**
 
 1. Track compliance metrics over time:
-   - Violations caught by deterministic hooks (Ruff auto-format on every edit)
+   - Violations caught by deterministic hooks (format dispatch — Ruff, Biome, etc. on every edit)
    - Violations caught by pre-commit deterministic validation (MCP `validate_code`)
    - Violations caught by pre-commit auditor agents but missed by validation
    - Violations caught by human review but missed by all automated layers
@@ -663,15 +837,15 @@ The risk of shipping specialists from the start — that the feedback loop mecha
    - Identify standards that need rewriting (ambiguous rules that auditors also struggle with)
    - **Evaluate whether a CI gate is needed:** if human review is still catching violations that the pre-commit hooks and auditors missed, add the compliance server as a required GitHub Actions gate on PRs. If the earlier layers are catching everything, defer indefinitely.
 
-### Phase 6: Golden Rules Learning System
+### Phase 6: Continuous Learning System
 
 **Effort:** 1 week to build, then ongoing
 **Dependency:** Phase 5 operational (violation data is being collected)
-**Deliverable:** A data-driven process for continuously refining the golden rules based on measured violation patterns
+**Deliverable:** A data-driven process for continuously refining the golden rules and auditor prompt templates based on measured violation patterns
 
 **Why this phase exists:**
 
-The initial golden rules (Phase 1) are a hypothesis based on structural reasoning and published research, not on measured violations from At Dawn's codebase. This phase replaces the hypothesis with evidence by analyzing what the writing agent actually gets wrong, and adjusting the golden rules accordingly.
+The initial golden rules (Phase 1) and auditor prompt templates (Phase 3) are hypotheses based on structural reasoning and published research, not on measured violations from At Dawn's codebase. This phase replaces both sets of hypotheses with evidence by analyzing what the writing agent and auditors actually get wrong, and adjusting accordingly.
 
 **Work:**
 
@@ -700,14 +874,23 @@ The initial golden rules (Phase 1) are a hypothesis based on structural reasonin
    - If a rule is only violated by the writing agent but never by auditors, it belongs in auditor context, not golden rules
    - If a rule is caught deterministically every time, remove it from auditor context entirely — the code handles it, the LLM doesn't need to
 
+5. Refine auditor prompt templates based on measured performance:
+   - Track per-auditor false positive rate and false negative rate (violations caught by human review that the auditor missed)
+   - If an auditor consistently misses a violation type, update its domain-specific audit instructions to emphasize that pattern
+   - If an auditor consistently produces false positives on a pattern, relax or remove that instruction
+   - If violations cross domain boundaries in unexpected ways (e.g., a secrets violation consistently co-occurs with infrastructure violations), consider adjusting domain assignments in `standards_index.json`
+   - The auditor templates follow the same hypothesis → measure → revise cycle as the golden rules
+
 **Success criteria for this phase:**
 
 | Metric | Target |
 |---|---|
 | Golden rules backed by violation data (not hypothesis) | 100% of rules have measured effectiveness scores |
-| Revision cycle adherence | Golden rules reviewed at least quarterly |
+| Auditor templates refined by violation data | Each auditor's domain instructions updated at least once based on measured false positive / false negative rates |
+| Revision cycle adherence | Golden rules and auditor templates reviewed at least quarterly |
 | Violation trend | Overall violation rate decreasing quarter-over-quarter |
 | False rule inclusion rate | No golden rule with effectiveness score below 10% (if it doesn't measurably help, remove it) |
+| Auditor false positive rate | Below 5% per auditor domain (measured, not assumed) |
 
 ---
 
@@ -742,7 +925,7 @@ The initial golden rules (Phase 1) are a hypothesis based on structural reasonin
 
 ### Important notes on these targets
 
-**Baseline measurements do not exist yet.** The current-state percentages are estimates. Phase 1 includes a baseline measurement step (5 coding tasks, track all violations manually). If the baseline is better or worse than estimated, targets may need adjusting. Phase 6 replaces these estimates with continuously measured data and establishes a revision cycle for the golden rules based on actual violation patterns.
+**Baseline measurements do not exist yet.** The current-state percentages are estimates. Phase 1 includes a baseline measurement step (5 coding tasks, track all violations manually). If the baseline is better or worse than estimated, targets may need adjusting. Phase 6 replaces these estimates with continuously measured data and establishes a revision cycle for both the golden rules and auditor prompt templates based on actual violation patterns.
 
 **The 95% overall target depends on all layers working together.** No single layer achieves 95% alone. The expected contribution per layer:
 
@@ -772,12 +955,14 @@ at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
 │
 ├── server/
 │   ├── main.py                          ← FastAPI + MCP over SSE entry point
-│   ├── auth.py                          ← API key authentication
+│   ├── auth.py                          ← API key authentication (employee + admin)
+│   ├── admin.py                         ← Admin-only REST endpoints
+│   │                                       (audit log viewer, not exposed via MCP)
 │   ├── tools/
 │   │   ├── validate_code.py             ← Deterministic validation engine
 │   │   ├── get_guidance.py              ← Curated corrective patterns
 │   │   ├── get_checklist.py             ← Checklist retrieval
-│   │   └── audit_code.py               ← Server-side auditor orchestration
+│   │   └── audit_code.py               ← Auditor orchestration entry point
 │   ├── rules/
 │   │   ├── python_rules.py              ← AST-based checks for python.md
 │   │   ├── database_rules.py            ← Pattern checks for postgresql.md
@@ -787,14 +972,26 @@ at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
 │   │   └── typescript_rules.py          ← TS AST checks
 │   ├── auditors/
 │   │   ├── base.py                      ← Anthropic API call wrapper
-│   │   ├── python_architecture.py       ← Auditor: python.md + api-design.md + security.md
-│   │   ├── database_multitenancy.py     ← Auditor: postgresql.md + multi-tenant
-│   │   ├── infrastructure_secrets.py    ← Auditor: terraform + aws + secrets + env vars
-│   │   └── testing_observability.py     ← Auditor: testing.md + observability.md
+│   │   ├── orchestrator.py              ← Dynamic composition engine
+│   │   │                                   (reads index + manifest, composes
+│   │   │                                    Tier 1/2/3 context per auditor,
+│   │   │                                    invokes in parallel, combines NCLs)
+│   │   └── templates/                   ← Auditor prompt templates (one per domain)
+│   │       ├── architecture.md
+│   │       ├── secrets.md
+│   │       ├── database.md
+│   │       ├── language.md
+│   │       ├── infrastructure.md
+│   │       └── testing.md
 │   ├── guidance/
 │   │   └── snippets.json               ← Curated code examples by task type
 │   └── index/
-│       └── standards_index.json         ← Task-type → rule/auditor mapping
+│       ├── standards_index.json         ← Rule registry: tier, domain, technology,
+│       │                                   file path activation patterns
+│       └── project_manifests/           ← Technology declarations per project
+│           ├── campushq.json            ← {language: [python, typescript],
+│           │                                database: [postgresql], ...}
+│           └── dawnstep.json
 │
 ├── standards/                           ← Git submodule: at-dawn-standards
 │   └── (all 25 markdown documents)      ← Server-side only, never distributed
@@ -802,6 +999,7 @@ at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
 ├── tests/
 │   ├── test_python_rules.py
 │   ├── test_database_rules.py
+│   ├── test_orchestrator.py             ← Tests dynamic composition logic
 │   ├── test_audit_code.py
 │   ├── test_ip_protection.py            ← Verifies no standards text in responses
 │   └── fixtures/
@@ -885,3 +1083,177 @@ For teams using multiple coding tools, the recommended approach is:
 ### What this means practically
 
 If At Dawn switched primary tools from Claude Code to Cursor tomorrow, the migration would involve: renaming `CLAUDE.md` to `.cursorrules` (same content), rewriting the hook JSON configuration (different format, same scripts), and optionally swapping the Anthropic API calls in the auditor to a different provider. The compliance server, validation engine, golden rules content, auditor prompt templates, MCP tools, pre-commit workflow, and IP protection model transfer unchanged.
+
+---
+
+## 9. Testing Strategy
+
+The compliance system has layers that test very differently. Deterministic components get standard automated tests. LLM-based components use a golden test suite with repeated runs to account for non-determinism. The full pipeline is validated with structured manual walkthroughs.
+
+### Deterministic validation rules (automated, free, fast)
+
+Each deterministic check (PY-001 through TS-002) gets a pair of fixture files — one compliant, one violating. These are pure unit tests with no network calls and no LLM involvement:
+
+```python
+def test_db_001_catches_missing_client_id():
+    code = load_fixture("violating/missing_client_id_filter.py")
+    violations = validate_code(code, file_path="db/repositories/agent_repository.py")
+    assert any(v["check_id"] == "DB-001" for v in violations)
+
+def test_db_001_passes_correct_query():
+    code = load_fixture("compliant/tenant_scoped_query.py")
+    violations = validate_code(code, file_path="db/repositories/agent_repository.py")
+    assert not any(v["check_id"] == "DB-001" for v in violations)
+```
+
+One pass/fail pair per check = ~30 tests for 15 checks. Run on every commit to the compliance repo.
+
+### Orchestrator routing logic (automated, free, fast)
+
+The orchestrator's domain activation and tier composition are pure logic — no LLM, no network:
+
+```python
+def test_python_repo_files_activate_correct_auditors():
+    files = [
+        "src/campushq/db/repositories/agent_repository.py",
+        "src/campushq/services/agent_service.py"
+    ]
+    manifest = load_manifest("campushq")
+    auditors = orchestrator.determine_auditors(files, manifest)
+    
+    assert "architecture" in auditors
+    assert "secrets" in auditors
+    assert "database" in auditors
+    assert "language" in auditors
+    assert "infrastructure" not in auditors
+    assert "testing" not in auditors
+
+def test_missing_tier3_composes_gracefully():
+    manifest = {"language": ["java"]}  # no java.md exists yet
+    context = orchestrator.compose_context("language", manifest)
+    
+    assert context.tier1 is not None  # principles always present
+    assert context.tier2 is not None  # domain rules present
+    assert context.tier3 is None      # gracefully missing
+```
+
+### Standards index consistency (automated, free, fast)
+
+A validation test that catches configuration drift between the standards repo and the compliance server:
+
+```python
+def test_all_index_rules_exist_in_standards():
+    index = load_standards_index()
+    for rule in index["rules"]:
+        source_file, rule_ref = rule["source"].split("#")
+        assert Path(f"standards/{source_file}").exists(), \
+            f"Rule {rule['rule_id']} references {source_file} which does not exist"
+
+def test_all_auditor_templates_reference_valid_domains():
+    templates = list(Path("server/auditors/templates/").glob("*.md"))
+    valid_domains = load_standards_index()["domains"]
+    for template in templates:
+        domain = template.stem
+        assert domain in valid_domains, \
+            f"Auditor template {domain}.md references unknown domain"
+```
+
+Run on every commit to the compliance repo and every update to `standards_index.json`.
+
+### IP protection (automated, runs against live server)
+
+Verifies the information boundary — that no standards prose leaks through any response path:
+
+```python
+# Distinctive phrases from each standards document
+STANDARDS_FINGERPRINTS = [
+    "Multi-tenancy is the highest correctness risk",
+    "Alembic Is the Sole Migration Tool",
+    "Poetry Is the Dependency Manager",
+    "REST Is the API Standard",
+    # ... one phrase per document
+]
+
+def test_validate_code_never_returns_standards_text():
+    response = client.post("/v1/validate", json={"files": [violating_code]})
+    response_text = json.dumps(response.json())
+    for phrase in STANDARDS_FINGERPRINTS:
+        assert phrase not in response_text
+
+def test_audit_code_never_returns_standards_text():
+    response = client.post("/v1/audit", json={"files": [violating_code]})
+    response_text = json.dumps(response.json())
+    for phrase in STANDARDS_FINGERPRINTS:
+        assert phrase not in response_text
+
+def test_get_guidance_never_returns_full_rule_prose():
+    response = client.post("/v1/guidance", json={"task_type": "repository"})
+    response_text = json.dumps(response.json())
+    for phrase in STANDARDS_FINGERPRINTS:
+        assert phrase not in response_text
+```
+
+Run on every deployment of the compliance server.
+
+### Auditor golden test suite (automated but costly, non-deterministic)
+
+Code samples with known violations, run against the LLM auditors. Each test runs 3 times to account for non-determinism — the auditor must catch a known violation at least 2 out of 3 times:
+
+```python
+def test_database_auditor_catches_missing_client_id():
+    code = load_fixture("violating/missing_client_id_filter.py")
+    results = [
+        invoke_auditor(domain="database", project="campushq",
+                       files=[("db/repositories/agent_repository.py", code)])
+        for _ in range(3)
+    ]
+    caught = sum(1 for r in results
+                 if any("client_id" in v["description"].lower()
+                        for v in r["violations"]))
+    assert caught >= 2, f"Auditor caught violation {caught}/3 times"
+
+def test_database_auditor_doesnt_flag_compliant_code():
+    code = load_fixture("compliant/tenant_scoped_query.py")
+    results = [
+        invoke_auditor(domain="database", project="campushq",
+                       files=[("db/repositories/agent_repository.py", code)])
+        for _ in range(3)
+    ]
+    false_positives = sum(1 for r in results if r["violations"])
+    assert false_positives == 0, \
+        f"Auditor flagged compliant code {false_positives}/3 times"
+```
+
+Start with 10-15 code samples (mix of compliant and violating, covering each auditor domain). Grow as new failure patterns are discovered. Run weekly or before any auditor prompt template change. Cost: ~$0.50-1.00 per test case per run.
+
+This is the regression suite for auditor prompts — before updating a template, run the golden suite and verify nothing broke.
+
+### Full pipeline walkthrough (manual, structured)
+
+Not automated — performed deliberately during Phase 2/3 validation and then monthly. The process:
+
+1. Start a Claude Code session with restructured CLAUDE.md and hooks installed
+2. Give a representative task (e.g., "Add a `find_by_status` method to the agent repository, with a service method and API endpoint")
+3. Observe each layer:
+   - Does the PostToolUse hook fire the correct formatter after each file edit? (Check terminal output)
+   - Does the agent call `get_guidance` before writing? (Check compliance server access logs)
+   - When the agent tries to commit, does the PreToolUse hook fire? (Check terminal output)
+   - Does the compliance server return violations? (Check server logs)
+   - Does the agent fix the violations and retry the commit? (Watch the session)
+   - Is standards text absent from the conversation history? (Review Claude Code transcript)
+4. Record what each layer caught and what slipped through
+
+Run 5 walkthroughs with different task types: a repository method, an API endpoint, a migration, a Terraform change, and a test file. This produces the baseline data for Phase 5.
+
+### Test matrix summary
+
+| What | Method | Automated? | When | Cost |
+|---|---|---|---|---|
+| Deterministic check correctness | Unit tests with fixture pairs | Yes | Every commit to compliance repo | Free |
+| Orchestrator routing + composition | Unit tests | Yes | Every commit to compliance repo | Free |
+| `standards_index.json` consistency | Validation tests | Yes | Every commit to compliance repo | Free |
+| IP protection (no standards leakage) | Integration tests against running server | Yes | Every deployment | Minimal |
+| MCP tool response shapes | Integration tests against running server | Yes | Every deployment | Minimal |
+| Auditor catch rate (golden suite) | Integration tests hitting Anthropic API, 3 runs per case | Yes | Weekly or before prompt changes | ~$0.50-1.00 per case |
+| Auditor false positive rate | Integration tests hitting Anthropic API, 3 runs per case | Yes | Weekly or before prompt changes | Same |
+| Full pipeline end-to-end | Manual structured walkthrough | No | Phase 2/3 validation, then monthly | Time only |

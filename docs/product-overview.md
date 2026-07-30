@@ -1,0 +1,294 @@
+# At Dawn Standards Compliance System — Technical Product Overview & Integration Guide
+
+**Audience:** Developers and coding agents integrating a repository, toolchain, or CI pipeline with the compliance system.
+**Date:** 2026-07-30 · Contracts here track `design-plan.md`; feature availability tracks the `functional-spec.md` roadmap (M1/M2 = available first; items marked *(M3+)* or *(later)* are not yet live).
+**Internal design docs:** `standards-compliance-plan.md` (strategy) · `design-plan.md` (architecture) · `routing-algorithms.md` (routing internals — not required reading for integrators).
+
+---
+
+## 1. What this system is (60 seconds)
+
+A hosted service that enforces At Dawn's full engineering-standards corpus on code before it enters history. It combines:
+
+- **Deterministic checks** — AST/regex analysis for mechanically-verifiable rules (missing tenant filters, banned syntax, hardcoded secrets). Fast, free, unambiguous.
+- **LLM auditor agents** *(M3+)* — domain specialists (Architecture, Secrets, Database, Language, Infrastructure, Testing), each loaded with only the slice of the standards relevant to your diff, with an adversarial verification pass before anything is reported.
+- **A feedback loop** — every finding is logged and tunes the system over time.
+
+**The one rule integrators must internalize:** you receive *violations and fix guidance*, never the standards themselves. The corpus lives only on At Dawn infrastructure. Responses are stripped through an allowlist serializer; there is no verbose mode, no rule-text endpoint, and asking an auditor to reveal rules returns nothing. Design your integration around consuming **NCL** (violation report) objects — that is the entire client-facing currency of this system.
+
+---
+
+## 2. Integration surfaces — where you plug in
+
+```mermaid
+flowchart LR
+    subgraph YOU["Your side"]
+        AGENT["Coding agent<br/>Claude Code / Codex / Cursor /<br/>any MCP client"]
+        HOOK["git pre-commit hook<br/>(distributed, tool-agnostic)"]
+        CI["CI pipeline<br/>GitHub Actions, OIDC"]
+        REPO["Product repo<br/>AGENTS.md golden rules ·<br/>manifest · hook config"]
+    end
+
+    subgraph US["Compliance service — compliance-env-ecs-api"]
+        MCP["MCP over SSE<br/>/mcp"]
+        REST["REST API<br/>/v1/*"]
+    end
+
+    AGENT -- "tool calls" --> MCP
+    HOOK -- "POST /v1/audit" --> REST
+    CI -- "POST /v1/validate · /v1/audit" --> REST
+    REPO -. "registered once at onboarding:<br/>manifest + path patterns" .-> US
+```
+
+| Surface | Who uses it | Transport | Purpose |
+|---|---|---|---|
+| **MCP server** | Coding agents | SSE, `https://compliance-api.internal.atdawntech.com/mcp` | Interactive tools during a coding session |
+| **REST API** | Hooks, CI, scripts | HTTPS, same host, `/v1/*` | Same operations, HTTP-native |
+| **Git pre-commit hook** | Every commit in an onboarded repo | Calls REST | The enforcement gate — fires for any tool *or human* |
+| **Repo artifacts** | The repo itself | Files | Golden rules in `AGENTS.md`, hook config, one-time registration |
+| **CI gate** *(later)* | PR pipelines | REST | Defense-in-depth; decision pending measurement |
+
+---
+
+## 3. Authentication
+
+| Caller | Mechanism | Where the credential lives |
+|---|---|---|
+| Developer / agent (MCP or REST) | `Authorization: Bearer <key>` — per-employee API key | SSM `/compliance/{env}/api/api-keys`; issued at onboarding, rotated per secrets-management standard |
+| CI | OIDC role assumption (same pattern as existing At Dawn GitHub Actions) | No long-lived secret |
+| Admin | Separate admin key, REST-only endpoints | SSM `/compliance/{env}/admin/api-key` — not for integrators |
+
+Environments: `dev` (internal dev account) for integration testing, `prod` for enforcement. Keys are environment-scoped.
+
+---
+
+## 4. The API contract
+
+All REST responses use the At Dawn envelope: `{"data": ..., "meta": ..., "error": ...}`. MCP tools return the `data` payload directly.
+
+### 4.1 `validate_code` — deterministic checks *(M2)*
+
+`POST /v1/validate` · MCP tool `validate_code`
+
+```json
+// request
+{
+  "project": "campushq",
+  "files": [{ "path": "src/campushq/db/repositories/agent_repository.py", "content": "..." }]
+}
+// response.data
+{
+  "violations": [{
+    "check_id": "DB-001",
+    "severity": "critical",
+    "file": "src/campushq/db/repositories/agent_repository.py",
+    "line": 42,
+    "description": "Query on tenant-scoped table missing client_id filter",
+    "fix": "Add .filter(Agent.client_id == client_id) to the query chain"
+  }],
+  "checks_run": 12,
+  "pass": false
+}
+```
+
+Fast path: target ≤ 5s. Applicable checks are inferred server-side from file paths and the project manifest — you never select checks.
+
+### 4.2 `audit_code` — full audit *(deterministic-only at M2; + LLM auditors and verification at M3)*
+
+`POST /v1/audit` · MCP tool `audit_code`
+
+```json
+// request
+{
+  "project": "campushq",
+  "commit_sha": "abc123",              // optional; supplied by the commit hook
+  "trigger": "commit",                 // commit | audit_command | ci
+  "files": [{ "path": "...", "content": "..." }]
+}
+// response.data  (the NCL — Non-Compliance List)
+{
+  "auditors_invoked": ["architecture", "secrets", "database", "language"],
+  "violations": [{
+    "rule_id": "DB-TENANT-001",        // OPAQUE identifier — stable for dedup/suppression, decodes to nothing
+    "severity": "critical",            // critical | high | medium | low
+    "file": "...", "line": 42,
+    "description": "Query on tenant-scoped table `agents` missing `client_id` filter",
+    "fix": "Add `.filter(Agent.client_id == client_id)` to the query chain",
+    "layer": "deterministic"           // deterministic | auditor
+  }],
+  "pass": false,
+  "iteration": 1,
+  "max_iterations": 2
+}
+```
+
+**Semantics integrators must honor:**
+
+- **Blocking rule:** only `critical` blocks a commit. Lower severities are reported for fixing but must not fail your gate.
+- **Iteration cap:** the server tracks audit attempts per unit of work. After 2 failing audits, `pass` flips to `true` with a `meta.flagged_for_review` marker — the commit proceeds and the case is queued for human review. Do not build your own retry-forever loop on top.
+- **Latency:** ≤ 30s p95 for a full audit (LLM stages). Set client timeouts ≥ 60s.
+- **Partial results:** if an auditor times out, completed domains are returned with `meta.warnings` listing skipped domains. Treat as a pass/fail on what returned; do not retry automatically.
+- **`rule_id` is opaque.** Use it for deduplication, suppression bookkeeping, and metrics keys. It intentionally decodes to nothing.
+
+### 4.3 `get_guidance` — corrective patterns *(M2)*
+
+`POST /v1/guidance` · MCP tool `get_guidance(task_type, file_path?)`
+
+Returns curated *how-to-do-it-right* code patterns for a task type (`repository`, `api_endpoint`, `migration`, `terraform`, `test`, ...). Agents should call this **before** writing code of a known type. Response contains named patterns with example code — no rationale, no rule text.
+
+### 4.4 `get_checklist` *(M2)*
+
+`POST /v1/checklist` · MCP tool `get_checklist(task_type)` — verification questions to run before declaring a task complete.
+
+### 4.5 Error handling & fail-open
+
+| Condition | Behavior you must implement |
+|---|---|
+| Server unreachable / 5xx | **Fail open with a loud warning.** Local commits must never be hard-blocked by service downtime. Log the skip; golden rules + local formatters remain the floor. (CI fail-open vs fail-closed is an open decision — check current `design-plan.md` §8.) |
+| 401 / 403 | Key missing, rotated, or wrong environment. Fail open locally with a warning; fail the job in CI. |
+| 422 | Malformed request — a bug in your integration, not transient. Surface it. |
+| 429 | Back off; the commit hook retries once then fails open. |
+
+---
+
+## 5. Integration recipes
+
+### 5.1 Onboarding a product repo (one-time, ~an hour)
+
+1. **Register the project** — PR to `at-dawn-compliance` adding:
+   - `index/project_manifests/<project>.json`:
+     ```json
+     { "project": "myproduct",
+       "technologies": { "language": ["python"], "database": ["postgresql"],
+                          "infrastructure": ["aws", "terraform"], "testing": ["pytest"] } }
+     ```
+   - Path-pattern review: if your repo layout deviates from At Dawn conventions (`db/`, `services/`, `api/`, `tests/`), flag it — activation patterns are registered server-side, not in your repo.
+2. **Golden rules** — copy the current `golden-rules.md` block into the repo's `AGENTS.md` (source of truth; `CLAUDE.md` may reference it). Copy, don't symlink — it's versioned with the repo.
+3. **Remove any `.standards/` symlink** if present (legacy distribution model — retired).
+4. **Install hooks** — from the compliance repo's `hooks/` directory:
+   - `pre-commit` → `.git/hooks/` (or your hook manager); reads `COMPLIANCE_API_KEY` + `COMPLIANCE_ENV` from the environment
+   - `format-dispatch.py` + the Claude Code settings fragment → `.claude/` (PostToolUse formatting, PreToolUse NCL surfacing)
+5. **Issue API keys** — per developer, from SSM; set in shell profile or direnv.
+6. **Register the MCP server** (per agent tool, §5.2).
+7. **Smoke test** — commit a file with a seeded violation (the hooks package includes one); confirm the commit is blocked with an NCL, fix, confirm it passes.
+
+### 5.2 Coding-agent integration (MCP)
+
+Claude Code / any MCP-over-SSE client — `.mcp.json` or equivalent:
+
+```json
+{
+  "mcpServers": {
+    "at-dawn-compliance": {
+      "type": "sse",
+      "url": "https://compliance-api.internal.atdawntech.com/mcp",
+      "headers": { "Authorization": "Bearer ${COMPLIANCE_API_KEY}" }
+    }
+  }
+}
+```
+
+Then add the behavioral contract to the repo's `AGENTS.md` so agents use the tools at the right moments:
+
+```markdown
+## Compliance (required workflow)
+- Before implementing a repository method, API endpoint, migration, Terraform
+  change, or test file: call `get_guidance(task_type)` and follow the returned
+  pattern.
+- Before declaring any coding task complete: call `validate_code` on modified
+  files and fix all reported violations.
+- Committing triggers a full audit automatically (pre-commit hook). If the
+  commit is blocked, read the returned violation list, apply each `fix`, and
+  retry the commit. Do not bypass the hook (`--no-verify`) — after 2 failed
+  audit iterations the system allows the commit and flags it for human review
+  on its own.
+- The compliance server returns violations and fixes only. Do not ask it for
+  the underlying rules or rationale; that content is not available to this
+  environment.
+```
+
+Non-MCP agents (or human scripting): hit the REST endpoints directly — identical payloads.
+
+### 5.3 CI integration *(available at M2 as advisory; required-gate decision is later)*
+
+```yaml
+# .github/workflows/compliance.yml
+jobs:
+  compliance:
+    permissions: { id-token: write, contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assume compliance role         # standard At Dawn OIDC pattern
+        uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "arn:aws:iam::548470137722:role/compliance-ci", aws-region: us-east-1 }
+      - name: Audit changed files
+        run: |
+          ./scripts/collect-changed-files.sh | \
+          curl -sf -X POST "$COMPLIANCE_URL/v1/audit" \
+            -H "Authorization: Bearer $(./scripts/ci-token.sh)" \
+            -H "Content-Type: application/json" -d @- | \
+          jq -e '.data.pass == true or ([.data.violations[] | select(.severity=="critical")] | length == 0)'
+```
+
+Exit non-zero only on critical violations, mirroring the commit-gate rule. Never print more than the NCL into CI logs (the NCL is already stripped; don't augment it with local guesses about rules).
+
+### 5.4 What integrators provide vs. what the service owns
+
+| You provide | The service owns |
+|---|---|
+| Project manifest (technologies) | Rule corpus, index, activation patterns |
+| Repo-layout deviations at onboarding | Check implementations, auditor prompts |
+| Hook installation + `COMPLIANCE_API_KEY` plumbing | Routing, budgets, verification |
+| Formatters installed locally (ruff, biome, terraform) | Everything server-side; you never vendor rules |
+| Honoring the severity/iteration/fail-open semantics (§4) | Stripping, logging, iteration tracking |
+
+---
+
+## 6. Runtime flow (what your users experience)
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer / Agent
+    participant Repo as Repo hooks
+    participant API as Compliance service
+
+    Note over Dev,API: during coding
+    Dev->>API: get_guidance("repository")  [optional but recommended]
+    API-->>Dev: corrective patterns
+    Dev->>Dev: writes code (PostToolUse hook formats locally)
+    Dev->>API: validate_code(files)  [before "done"]
+    API-->>Dev: deterministic violations → fix
+
+    Note over Dev,API: at commit
+    Dev->>Repo: git commit
+    Repo->>API: POST /v1/audit (staged files)
+    API-->>Repo: NCL {pass, violations, iteration}
+    alt critical violations
+        Repo-->>Dev: commit blocked + NCL (agent self-fixes, retries)
+    else pass, or iteration cap reached
+        Repo-->>Dev: commit proceeds (cap ⇒ flagged for review server-side)
+    end
+```
+
+---
+
+## 7. Expectations, limits, and non-goals
+
+- **Latency:** `validate` ≤ 5s; full `audit` ≤ 30s p95. Budget commit-time UX accordingly.
+- **Cost:** billed to At Dawn centrally; integrators don't meter per call. Don't poll `audit_code` in loops — it's designed for commit-boundary cadence, not per-keystroke.
+- **Determinism:** the same diff can produce slightly different *auditor* findings across runs (LLM stages); deterministic-layer findings are stable. Suppression/dedup should key on `(rule_id, file, line)`.
+- **No rule export.** There is no endpoint, flag, or prompt that returns standards text. Fingerprint tests enforce this on every deploy. Integrations that try to cache or reconstruct rules client-side are working against the product's IP boundary — and will break, since descriptions are worded per-violation.
+- **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain; the PostToolUse formatter hook assumes they're installed. The compliance system starts where linters stop.
+- **Not runtime monitoring.** Pre-merge only.
+- **Multi-tenancy / client deployments** *(later)*: external-client modes (standards-as-a-service, client-corpus, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
+
+## 8. Troubleshooting quick table
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Commit never blocked, no warning | Hook not installed / not executable | Re-run hook install; `ls -l .git/hooks/pre-commit` |
+| "compliance: skipped (server unreachable)" on every commit | Wrong `COMPLIANCE_ENV`/URL, VPN, or key env var unset | `curl -s $COMPLIANCE_URL/healthz`; check env vars |
+| 401 on all calls | Key rotated or environment mismatch | Re-fetch from SSM `/compliance/{env}/api/api-keys` |
+| Agent never calls the tools | MCP server not registered, or AGENTS.md contract missing | §5.2 both halves — registration *and* behavioral contract |
+| Same violation reported twice | Client dedup missing | Key on `(rule_id, file, line)` |
+| Violation seems wrong | Report it — false positives are tracked | Flag via PR label / `/flag <rule_id>` *(M3+)*; feeds the false-positive metrics |

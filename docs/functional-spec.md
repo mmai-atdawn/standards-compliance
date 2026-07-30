@@ -1,0 +1,203 @@
+# At Dawn Standards Compliance System — Functional Specification & Roadmap
+
+**Date:** 2026-07-30
+**Companion docs:** `standards-compliance-plan.md` (strategy), `routing-algorithms.md` (routing algorithms), `design-plan.md` (technical design), `competitive-advantages.md` (market positioning)
+
+This document is the requirements source of truth and implementation sequencer. Each functional requirement (FR) carries a priority:
+
+| Priority | Meaning |
+|---|---|
+| **NOW** | Milestone 1–2: local enforcement + deterministic server. Roughly plan Phases 1–2. |
+| **NEXT** | Milestone 3: LLM auditors, verification, routing v1. Roughly plan Phase 3 + near-term routing. |
+| **LATER** | Milestone 4+: data-dependent and expansion features. Plan Phases 4–6 + upcoming routing. |
+
+---
+
+## 1. Actors
+
+| Actor | Description |
+|---|---|
+| **Writing agent** | Coding agent (Claude Code primary; Codex/Cursor supported) on an employee machine. Minimal context; never sees standards prose. |
+| **Developer** | Human employee. Sees violations + fix guidance only. |
+| **Compliance server** | Hosted FastAPI service (ECS, internal accounts). Owns standards, checks, auditors, ledger. |
+| **Auditor agents** | Server-side LLM calls with routed rule contexts. |
+| **Verifier agents** | Server-side LLM calls that adversarially check auditor findings before reporting. |
+| **Admin (Michael)** | Full access: unscreened audit logs, prompt templates, index governance. |
+| **CI** | GitHub Actions calling the REST API (deferred gate). |
+| **Client org** | Consulting engagement target (later): adopts At Dawn corpus or has own corpus formalized. |
+
+---
+
+## 2. Functional requirements
+
+### FR-1 Writer context (golden rules)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-1.1 | Golden rules cheat sheet (~3KB, ~7 rules, positively framed, one example each) inlined in each product repo's `AGENTS.md` (cross-tool; `CLAUDE.md` references it) | **NOW** |
+| FR-1.2 | `.standards/` symlink removed from all product repos; `adopt.sh` retired | **NOW** |
+| FR-1.3 | Golden rules are a versioned artifact of the compliance repo, copied (not linked) into product repos | **NOW** |
+| FR-1.4 | Golden rules revision cycle driven by measured effectiveness scores | **LATER** (needs FR-8 data) |
+
+### FR-2 Local hooks
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-2.1 | PostToolUse format dispatch: route file edits to formatter by extension (ruff, biome, terraform fmt); extensible via dictionary | **NOW** |
+| FR-2.2 | Commit gate: intercept `git commit`, send staged files to compliance API, block on critical violations, max 2 iterations then allow + flag | **NOW** (tests-only mode until server exists; upgraded per milestone) |
+| FR-2.3 | Commit gate implemented as a **plain git pre-commit hook** (fires for any tool or human); Claude Code PreToolUse hook additionally surfaces the NCL into agent context for self-fix | **NOW** |
+| FR-2.4 | `/audit` on-demand slash command for mid-session checks | **NOW** |
+| FR-2.5 | Hook distribution via managed settings / repo bootstrap so per-repo config can't silently drift | **NEXT** |
+
+### FR-3 Deterministic validation
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-3.1 | `validate_code` engine: AST/regex/HCL checks with per-check fixture pairs (violating + compliant) | **NOW** |
+| FR-3.2 | Check set 2a (PY-001, PY-002, DB-001, API-001, SEC-001), then 2b, then 2c per plan §Phase 2 | **NOW** |
+| FR-3.3 | Response in `{data, meta, error}` envelope; violations carry check_id, severity, file, line, description, fix — never rule prose | **NOW** |
+| FR-3.4 | Promotion pipeline: cluster confirmed LLM findings per rule; ≥90% single-signature rules become AST-check candidates; replay-validated against audit history before enforcement flag flips | **LATER** (needs FR-8 data) |
+
+### FR-4 Guidance & checklists
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-4.1 | `get_guidance(task_type)`: curated corrective code patterns, no rule prose | **NOW** |
+| FR-4.2 | `get_checklist(task_type)`: verification questions | **NOW** |
+| FR-4.3 | Non-IP-sensitive guidance optionally mirrored to local path-scoped rules for latency (per-client decision) | **LATER** |
+
+### FR-5 Rule index & routing
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-5.1 | `standards_index.json` v1: atomic rule records with tier, domain, technologies, severity, `enforcement` flag, activation patterns | **NOW** (schema from day one, even before auditors exist) |
+| FR-5.2 | Project technology manifests per product repo | **NOW** |
+| FR-5.3 | Stage-1 activation: deterministic path→domain mapping | **NEXT** |
+| FR-5.4 | Tiered composition (T1+T2+T3, graceful missing tiers) | **NEXT** |
+| FR-5.5 | Budget-aware packing: severity × violation-rate × applicability scoring, packed to measured per-model budget, primacy-ordered (critical first) | **NEXT** (cold-start scoring = severity only) |
+| FR-5.6 | Attention budget measurement protocol per model; stored config; re-run on model upgrade | **NEXT** |
+| FR-5.7 | Stage-2 content scout (small model flags additional domains + summarizes hunks) | **NEXT** (adopt only if routing harness shows recall gain) |
+| FR-5.8 | Rule-level embedding retrieval (violation-exemplar vectors, metadata pre-filter, per-hunk kNN) | **LATER** |
+| FR-5.9 | Per-domain applicability classifiers (shared across clients; frozen for isolated deployments) | **LATER** (needs FR-8 data) |
+
+### FR-6 LLM auditors & verification
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-6.1 | Six auditor templates (Architecture, Secrets, Database, Language, Infrastructure, Testing): shared scaffolding + injected routed context + domain instructions extracted from anti-pattern sections | **NEXT** |
+| FR-6.2 | Parallel invocation via Anthropic API; model configurable per deployment (default Sonnet-tier; Opus for premium engagements — budgets measured per model either way) | **NEXT** |
+| FR-6.3 | **Verification pass**: each candidate finding adversarially checked (distinct verifier prompt: "attempt to refute against actual code behavior") before entering the NCL; unverified findings dropped or downgraded | **NEXT** |
+| FR-6.4 | `audit_code` combines deterministic + verified LLM findings into one NCL; iteration tracking, cap at 2 | **NEXT** |
+| FR-6.5 | Auditor prompt refinement loop from measured FP/FN rates | **LATER** (needs FR-8 data) |
+
+### FR-7 IP protection
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-7.1 | Standards repo cloned only server-side (git submodule of compliance repo) | **NOW** |
+| FR-7.2 | Response stripping invariant: no standards prose, document names, or rationale in any client-bound response; no verbose flag exists | **NOW** |
+| FR-7.3 | Fingerprint leak tests (distinctive phrase per document) run on every deployment | **NOW** |
+| FR-7.4 | Full unscreened audit logging server-side; admin-only REST endpoint (separate key) | **NOW** |
+| FR-7.5 | Adversarial prompt testing (writing agent attempts rule extraction) before each milestone gate | **NEXT** |
+
+### FR-8 Violation ledger & feedback
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-8.1 | Ledger schema from first audit: rule_id, layer, file, commit, severity, iteration, fixed_on_retry, false_positive_flag, timestamp — **plus per-audit activation log** (which rules were in which context: the denominator) | **NOW** (logging starts at M2 even though consumers are later) |
+| FR-8.2 | Human-review catch path: PR label / `/flag <rule_id>` forwarded by CI | **NEXT** |
+| FR-8.3 | Violations-per-activation metrics; trailing-window rates feed packing scores | **LATER** |
+| FR-8.4 | Golden-rule effectiveness scores; quarterly revision cycle | **LATER** |
+
+### FR-9 Interfaces & portability
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-9.1 | MCP over SSE endpoint (Claude Code, Codex, Cursor, any MCP client) | **NOW** |
+| FR-9.2 | REST API mirroring all tools (CI, git hooks, scripts) | **NOW** |
+| FR-9.3 | Per-employee API keys via SSM; rotation per secrets-management.md; CI via OIDC | **NOW** |
+| FR-9.4 | Auditor LLM provider swappable in one wrapper (`auditors/base.py`) | **NEXT** |
+| FR-9.5 | CI gate as required PR check (own API, or parsing managed Code Review check runs if adopted) | **LATER** (decision gated on Phase-5 slip-through data) |
+
+### FR-10 Testing & evaluation
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-10.1 | Deterministic check unit tests (fixture pairs) | **NOW** |
+| FR-10.2 | Index consistency tests (every rule resolves; every template references valid domains; every pattern maps to a registered domain) | **NOW** |
+| FR-10.3 | IP fingerprint integration tests | **NOW** |
+| FR-10.4 | **Routing eval harness**: fixture diffs → expected activated rule sets; recall/precision, budget, and primacy assertions in CI; regression gate for index/scoring/budget/promotion changes | **NEXT** (skeleton at M2) |
+| FR-10.5 | Auditor golden suite (2-of-3 catch threshold; run before template changes) | **NEXT** |
+| FR-10.6 | Budget sweep protocol automated as a runnable eval | **NEXT** |
+| FR-10.7 | Monthly manual full-pipeline walkthrough (5 task types) | **NEXT** |
+
+### FR-11 Client deployment modes (consulting product)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-11.1 | Multi-tenant server: per-client corpus namespace, manifests, ledger isolation | **LATER** |
+| FR-11.2 | Standards-as-a-service mode: client enforces At Dawn corpus, never receives text | **LATER** |
+| FR-11.3 | Formalize-and-enforce mode: client corpus onboarded (agent-drafted rule records, consultant-reviewed); opacity protects client IP from their contractors | **LATER** |
+| FR-11.4 | Client-site deterministic-only container (signed, read-only) for code-can't-leave environments | **LATER** (design deferred per plan §7) |
+| FR-11.5 | Onboarding playbook as reusable engagement asset (corpus formalization → tiering → manifests → calibration → governance) | **LATER** (draft during first external engagement) |
+
+---
+
+## 3. Roadmap
+
+```mermaid
+flowchart LR
+    M1["M1 · Local enforcement — NOW, ~1 wk<br/>golden rules · hooks ·<br/>symlink removal · baseline"]
+    M2["M2 · Deterministic server — NOW, ~2–3 wk<br/>validate_code · guidance · MCP+REST ·<br/>index & ledger schemas · IP tests"]
+    M3["M3 · Auditors + verification — NEXT, ~2–4 wk<br/>routed contexts · verify pass ·<br/>measured budgets · routing harness"]
+    M4["M4 · Rollout & measurement — LATER<br/>prod deploy · DawnStep ·<br/>governance · dashboards"]
+    M5["M5 · Learning loop + advanced routing<br/>LATER, data-gated<br/>embeddings · promotions · classifiers"]
+    M6["M6 · Client product<br/>LATER, engagement-gated<br/>multi-tenant · SaaS corpus · client-site"]
+    M1 --> M2 --> M3 --> M4
+    M4 --> M5
+    M4 --> M6
+    M2 -. "ledger accumulates from M2 —<br/>feeds M5" .-> M5
+```
+
+### Milestone 1 — Local enforcement (NOW, ~1 week)
+FR-1.1–1.3, FR-2.1–2.4 (commit gate in tests-only mode)
+**Exit:** CampusHQ runs with golden rules + hooks, symlink removed; baseline measurement (5 tasks) recorded.
+
+### Milestone 2 — Deterministic server (NOW, ~2–3 weeks)
+FR-3.1–3.3, FR-4.1–4.2, FR-5.1–5.2, FR-7.1–7.4, FR-8.1, FR-9.1–9.3, FR-10.1–10.3, FR-10.4 skeleton
+**Exit:** `compliance-dev-ecs-api` live; commit gate calls `validate_code`; ledger recording from first audit; fingerprint tests green.
+**Sequencing note:** the rule index schema (FR-5.1) and ledger (FR-8.1) land here — before any LLM auditor — because later phases consume their accumulated data.
+
+### Milestone 3 — Auditors, verification, routing v1 (NEXT, ~2–4 weeks)
+FR-5.3–5.7, FR-6.1–6.4, FR-2.5, FR-7.5, FR-8.2, FR-9.4, FR-10.4–10.7
+**Exit:** end-to-end commit → deterministic + routed auditors + verification → NCL → fix loop, validated on 5 tasks; no leakage under adversarial testing; measured budgets in config.
+
+### Milestone 4 — Rollout & measurement (LATER, ongoing)
+Prod deploy, DawnStep rollout, GOVERNANCE.md updates (plan Phase 4); metrics dashboards (plan Phase 5)
+
+### Milestone 5 — Learning loop & advanced routing (LATER, data-gated)
+FR-1.4, FR-3.4, FR-5.8–5.9, FR-6.5, FR-8.3–8.4, FR-9.5 decision
+
+### Milestone 6 — Client product (LATER, engagement-gated)
+FR-11.x, triggered by first external engagement
+
+---
+
+## 4. Non-functional requirements
+
+| NFR | Target |
+|---|---|
+| Audit latency at commit | ≤ 30s p95 (deterministic-only ≤ 5s) |
+| Cost per audit | < $1 cold on Opus-tier; < $0.40 cached (see competitive-advantages.md §3) |
+| Auditor false-positive rate | < 5% per domain, measured |
+| Standards leakage | Zero prose in any client-bound response (fingerprint-tested per deploy) |
+| Availability | Server down ⇒ commit gate fails open with warning; golden rules + formatters still function |
+| Attention budget | Per-auditor packed directive count ≤ measured budget for the configured model |
+
+---
+
+## 5. Out of scope (this spec)
+
+- Rewriting the 25 standards documents themselves (canonical, governed separately)
+- Runtime/production compliance monitoring (this system is pre-merge)
+- Non-code deliverable standards (docs, decks) — candidate future domain via the same tier mechanism
