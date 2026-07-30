@@ -1,4 +1,4 @@
-# At Dawn — Standards Compliance Architecture
+# Plumbline — Original Architecture Plan
 
 ## Implementation Plan
 
@@ -20,7 +20,7 @@ This remains the strategy document. Since March, the market has validated the co
 | `functional-spec.md` | Requirements with now/next/later roadmap — supersedes the phase work-lists here for implementation sequencing |
 | `design-plan.md` | Technical design: components, data models, interfaces, algorithms |
 
-Deltas against this plan's text: (1) the attention-budget citation in §1 is corrected to IFScale (arXiv 2507.11538) — the prior figure was a heuristic; (2) the auditor pipeline gains an adversarial **verification pass** between findings and the NCL (industry-validated false-positive control this plan lacked); (3) attention budgets are **measured per model**, not assumed; (4) the deferred CI gate can alternatively parse managed Code Review check-run output if that product is adopted at the PR layer; (5) the consulting engagement model (standards-as-a-service / formalize-and-enforce) is now an explicit business advantage; (6) corpus size needs re-measurement (~150KB measured March 2026; estimated ~150K lines July 2026).
+Deltas against this plan's text: (1) the attention-budget citation in §1 is corrected to IFScale (arXiv 2507.11538) — the prior figure was a heuristic; (2) the auditor pipeline gains an adversarial **verification pass** between findings and the deviation report (industry-validated false-positive control this plan lacked); (3) attention budgets are **measured per model**, not assumed; (4) the deferred CI gate can alternatively parse managed Code Review check-run output if that product is adopted at the PR layer; (5) the consulting engagement model (standards-as-a-service / formalize-and-enforce) is now an explicit business advantage; (6) corpus size needs re-measurement (~150KB measured March 2026; estimated ~150K lines July 2026).
 
 ---
 
@@ -85,7 +85,7 @@ flowchart TB
     end
 
     subgraph AD["AT DAWN INFRASTRUCTURE (hosted, ECS Fargate)"]
-        MCP["MCP COMPLIANCE SERVER (ECS service)<br/>validate_code — deterministic checks, violations only<br/>get_guidance — corrective patterns and examples<br/>get_checklist — completion checklist items"]
+        MCP["PLUMBLINE MCP SERVER (ECS service)<br/>validate_code — deterministic checks, violations only<br/>get_guidance — corrective patterns and examples<br/>get_checklist — completion checklist items"]
         AUD["AUDITOR AGENTS (server-side, API-invoked)<br/>Python + Architecture — Database + Multi-Tenancy<br/>Infra + Secrets — Testing + Observability<br/>full standards loaded server-side only"]
         STD[("STANDARDS REPO (private)<br/>at-dawn-standards — never cloned to<br/>employee machines or product repos")]
         CI["CI INTEGRATION<br/>GitHub Actions calls validate_code via API<br/>as a required gate — no standards text in logs"]
@@ -97,7 +97,7 @@ flowchart TB
 
     WA -- "MCP tool calls<br/>(HTTPS / SSE)" --> MCP
     CODE -- "code sent for audit" --> AUD
-    AUD -- "NCL: violations + fix guidance only<br/>standards prose NEVER in the response" --> WA
+    AUD -- "deviation report: violations + fix guidance only<br/>standards prose NEVER in the response" --> WA
 ```
 
 ### Runtime sequence diagram
@@ -110,7 +110,7 @@ sequenceDiagram
     participant Agent as Writing Agent<br>(Claude Code)
     participant Hook as Local Hooks
     participant Ruff as Ruff (local)
-    participant MCP as MCP Compliance Server<br>(At Dawn ECS)
+    participant MCP as Plumbline MCP Server<br>(At Dawn ECS)
     participant Val as Deterministic Validator<br>(server-side)
     participant Aud as Auditor Agents<br>(server-side, Anthropic API)
     participant Std as Standards Repo<br>(server-side only)
@@ -156,17 +156,17 @@ sequenceDiagram
     MCP->>Aud: Invoke relevant auditor clusters in parallel
     Aud->>Std: Load full standards + anti-patterns
     Std-->>Aud: python.md, postgresql.md, multi-tenant-data-access.md
-    Aud-->>MCP: LLM-based violations (structured NCL)
+    Aud-->>MCP: LLM-based violations (structured deviation report)
 
-    MCP->>MCP: Combine NCLs, strip any standards text
-    MCP-->>Hook: NCL response (violations + fix guidance only)
+    MCP->>MCP: Combine deviation reports, strip any standards text
+    MCP-->>Hook: deviation report response (violations + fix guidance only)
 
     alt Violations found
         Hook-->>Agent: BLOCK commit — "Fix these violations: ..."
-        Agent->>Agent: Reads NCL, fixes violations
+        Agent->>Agent: Reads deviation report, fixes violations
         Agent->>Git: git commit (retry)
         Hook->>MCP: POST /v1/audit {updated files}
-        MCP-->>Hook: NCL response (iteration 2)
+        MCP-->>Hook: deviation report response (iteration 2)
         alt Still failing after 2 iterations
             Hook-->>Agent: Allow commit, flag for human review
         else Pass
@@ -183,8 +183,8 @@ sequenceDiagram
 
     Dev->>Agent: /audit
     Agent->>MCP: POST /v1/audit {modified files}
-    MCP-->>Agent: NCL response
-    Agent-->>Dev: Compliance report
+    MCP-->>Agent: deviation report response
+    Agent-->>Dev: Deviation report
 ```
 
 ### IP protection model
@@ -196,11 +196,11 @@ The architecture enforces a strict information boundary:
 | Golden rules cheat sheet | Local (CLAUDE.md) | Minimal corrective patterns and examples (~7 rules) | Full standards rationale, anti-patterns, comprehensive rule sets |
 | MCP `validate_code` | Hosted (At Dawn ECS) | Violation report: file, line, description, fix suggestion | The underlying rule definition, why it exists, the anti-pattern list it came from |
 | MCP `get_guidance` | Hosted (At Dawn ECS) | Corrective code examples for the current task type | Full standards documents, architectural rationale, decision records |
-| Auditor agents | Hosted (At Dawn ECS) | NCL: structured list of violations with fix instructions | Full standards text loaded into auditor context, anti-pattern lists |
+| Auditor agents | Hosted (At Dawn ECS) | deviation report: structured list of violations with fix instructions | Full standards text loaded into auditor context, anti-pattern lists |
 | Standards repo | Hosted (At Dawn ECS) | Nothing — never distributed | Everything — the 25 documents are server-side only |
 | CI gate | GitHub Actions → hosted API | Pass/fail + violation list in PR comments | Rule definitions, standards text |
 
-**Key change from the original architecture:** The `.standards/` symlink is removed from all product repos. The `at-dawn-standards` repo is cloned only on At Dawn's hosted infrastructure, never on employee machines. Employees interact with the standards exclusively through the compliance server's API responses.
+**Key change from the original architecture:** The `.standards/` symlink is removed from all product repos. The `at-dawn-standards` repo is cloned only on At Dawn's hosted infrastructure, never on employee machines. Employees interact with the standards exclusively through the Plumbline server's API responses.
 
 **What the `get_standard` tool becomes:** Renamed to `get_guidance`. Instead of returning raw standards text, it returns curated corrective patterns — "when writing a repository method, use this pattern" with a concrete code example. The guidance is specific enough to be useful but doesn't expose the full rule set, the rationale, or the anti-patterns. Think of it as a "how to do it right" snippet, not a "here are all our rules" document.
 
@@ -220,11 +220,11 @@ A ~3KB document loaded into every Claude Code session via CLAUDE.md. Contains on
 
 **The initial golden rules are a hypothesis, not a measured set.** The rules above are selected based on structural reasoning (standards-specific criteria) supplemented by published research on empirically common LLM code generation failures (missing input validation, incorrect boundary conditions, API misuse, missing error handling, hardcoded secrets). Neither source is validated against At Dawn's actual violation data. Phase 1 includes a baseline measurement step that produces initial data; Phase 6 establishes the continuous measurement system that replaces these guesses with evidence. The golden rules should be treated as a living document — revised whenever violation data reveals that the actual failure distribution differs from the assumed one.
 
-#### B. MCP Compliance Server (Hosted)
+#### B. Plumbline MCP Server (Hosted)
 
 An ECS Fargate service on At Dawn's internal AWS account, exposing three tools via MCP over SSE (Server-Sent Events). Claude Code on employee machines connects to it as a remote MCP server. The same service exposes a REST API for CI integration.
 
-**Deployment:** `compliance-{env}-ecs-api` on the internal account (`548470137722` dev, `380958218583` prod), following existing At Dawn naming and infrastructure conventions.
+**Deployment:** `plumbline-{env}-ecs-api` on the internal account (`548470137722` dev, `380958218583` prod), following existing At Dawn naming and infrastructure conventions.
 
 **Authentication:** API key per employee, issued via SSM, rotated per secrets-management.md R6. CI uses an OIDC role as with existing GitHub Actions pipelines.
 
@@ -281,13 +281,13 @@ Returns the relevant checklist items for the task type. Checklist items are phra
 
 **Tool 4: `audit_code(code, file_paths[], modified_files[])`**
 
-Invokes the server-side auditor agents (see section C). Accepts the generated code, runs the relevant auditors based on file paths, and returns the combined NCL. The full standards text is loaded into auditor context on the server — it never appears in the response.
+Invokes the server-side auditor agents (see section C). Accepts the generated code, runs the relevant auditors based on file paths, and returns the combined deviation report. The full standards text is loaded into auditor context on the server — it never appears in the response.
 
 This is the key IP protection tool: the writing agent sends code to the server, and gets back only "here's what's wrong and how to fix it." The standards that power the audit stay server-side.
 
 #### C. Auditor Agents (Server-Side, Dynamically Composed)
 
-LLM-based auditors that run on At Dawn's infrastructure, invoked via the MCP compliance server's `audit_code` tool. Each auditor is an Anthropic API call with dynamically composed standards context. The standards text never leaves the server — only the NCL (violation report) is returned to the client.
+LLM-based auditors that run on At Dawn's infrastructure, invoked via the Plumbline MCP server's `audit_code` tool. Each auditor is an Anthropic API call with dynamically composed standards context. The standards text never leaves the server — only the deviation report (violation report) is returned to the client.
 
 **Standards hierarchy:**
 
@@ -427,15 +427,15 @@ When the Database auditor fires for CampusHQ, it looks up `database: postgresql`
 
 **How it works end-to-end:**
 
-1. Pre-commit hook fires, sends staged files to compliance server
+1. Pre-commit hook fires, sends staged files to Plumbline server
 2. Orchestrator reads `standards_index.json` and the project's technology manifest
 3. Maps staged files to activated domains via file path patterns
 4. For each activated auditor: composes Tier 1 + Tier 2 + Tier 3 context from the standards repo
 5. Invokes auditors in parallel via Anthropic API (Claude Sonnet)
-6. Combines NCLs, strips standards text
+6. Combines deviation reports, strips standards text
 7. Returns violations + fix guidance to the writing agent
 
-**NCL response shape (returned to writing agent via MCP):**
+**deviation report response shape (returned to writing agent via MCP):**
 
 ```json
 {
@@ -465,12 +465,12 @@ Note: the `rule_id` is an opaque identifier. The auditor references are internal
 
 **Feedback loop:**
 
-1. Pre-commit hook intercepts `git commit` and sends staged files to compliance server
+1. Pre-commit hook intercepts `git commit` and sends staged files to Plumbline server
 2. Orchestrator composes auditor contexts and runs auditors server-side in parallel
-3. Combined NCL is returned to the writing agent via the hook
-4. If violations found: commit is blocked, writing agent sees NCL with fix instructions
+3. Combined deviation report is returned to the writing agent via the hook
+4. If violations found: commit is blocked, writing agent sees deviation report with fix instructions
 5. Writing agent fixes violations and attempts to commit again
-6. Maximum 2 iterations — if violations persist after 2 rounds, commit is allowed but NCL is logged server-side for Michael's review
+6. Maximum 2 iterations — if violations persist after 2 rounds, commit is allowed but deviation report is logged server-side for Michael's review
 
 #### D. Standards Document Restructuring
 
@@ -478,15 +478,15 @@ The existing 25 documents are not rewritten — they remain the canonical refere
 
 **Before:** Standards repo symlinked into every product repo via `.standards/`. Every employee and agent has full access to all standards text.
 
-**After:** Standards repo lives only on At Dawn's hosted infrastructure. Product repos no longer contain a `.standards/` symlink. Employees interact with the standards only through the compliance server's API.
+**After:** Standards repo lives only on At Dawn's hosted infrastructure. Product repos no longer contain a `.standards/` symlink. Employees interact with the standards only through the Plumbline server's API.
 
 Three derivative artifacts are created and maintained:
 
 1. **Golden rules cheat sheet** — manually curated, lives in each product repo's CLAUDE.md. Contains minimal corrective patterns (~7 rules) that do not constitute meaningful IP exposure. Positively framed, with one code example each.
 
-2. **Guidance snippets** — curated code examples organized by task type, served by the `get_guidance` MCP tool. Show the correct pattern without exposing the underlying rule system. Maintained in the `at-dawn-compliance` repo, server-side only.
+2. **Guidance snippets** — curated code examples organized by task type, served by the `get_guidance` MCP tool. Show the correct pattern without exposing the underlying rule system. Maintained in the `at-dawn-plumbline` repo, server-side only.
 
-3. **Validation rule database** — compiled from the anti-pattern sections into deterministic checks (AST analysis, regex, pattern matching). Lives in the `at-dawn-compliance` repo as code, server-side only. The compiled checks implicitly encode the rules but don't expose the prose.
+3. **Validation rule database** — compiled from the anti-pattern sections into deterministic checks (AST analysis, regex, pattern matching). Lives in the `at-dawn-plumbline` repo as code, server-side only. The compiled checks implicitly encode the rules but don't expose the prose.
 
 When a standard is updated, the corresponding golden rule, guidance snippet, and/or validation rule is updated. This is added to the governance process in GOVERNANCE.md.
 
@@ -511,7 +511,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
    - Remove the `.standards/` symlink from the repo
    - Inline the golden rules content directly in CLAUDE.md (no external file reference to a standards repo)
    - Keep only universally-applicable operational context (repo structure, commands, environment info)
-   - Add instructions to call the MCP compliance server for validation and guidance (prepared for Phase 2)
+   - Add instructions to call the Plumbline MCP server for validation and guidance (prepared for Phase 2)
 
 3. Remove the `.standards/` symlink from all product repos. Update `.gitignore` accordingly. The `adopt.sh` script is retired.
 
@@ -585,11 +585,11 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
      }
    }
    ```
-   The hook script checks whether the Bash command is a `git commit`. If not, it exits immediately (no latency impact on other commands). If it is a commit, the hook sends the staged files to the compliance server for validation and audit. If violations are found, the commit is blocked and Claude sees the violation report.
+   The hook script checks whether the Bash command is a `git commit`. If not, it exits immediately (no latency impact on other commands). If it is a commit, the hook sends the staged files to the Plumbline server for validation and audit. If violations are found, the commit is blocked and Claude sees the violation report.
 
    This is the right trigger point for the full audit because committing is the natural signal that a unit of work is complete. Claude may respond 15-20 times during a feature implementation — auditing every response would add excessive latency and cost. Auditing at commit time catches everything that matters, at the moment it matters.
 
-   In Phase 1 (before the compliance server exists), this hook runs unit tests and basic local checks only. In Phase 2, it's upgraded to call the compliance server. In Phase 3, it triggers the full audit including server-side LLM auditors.
+   In Phase 1 (before the Plumbline server exists), this hook runs unit tests and basic local checks only. In Phase 2, it's upgraded to call the Plumbline server. In Phase 3, it triggers the full audit including server-side LLM auditors.
 
    **`/audit` slash command — on-demand mid-session check:**
 
@@ -604,35 +604,35 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
    | Every file edit | PostToolUse hook → format dispatch (Ruff, Biome, gofmt, etc. by file extension) | Yes | ~200ms, unnoticeable |
    | Git commit attempt | PreToolUse hook → tests + compliance audit | Yes — blocks commit | 10-30s, only at commit time |
    | Mid-session (on demand) | `/audit` slash command | No — you choose | 10-30s when invoked |
-   | PR opened | CI gate → compliance API | Yes — blocks merge | Async in CI (later phase) |
+   | PR opened | CI gate → Plumbline API | Yes — blocks merge | Async in CI (later phase) |
 
 5. Baseline measurement: run 5 typical coding tasks with the restructured CLAUDE.md + hooks (golden rules + deterministic formatting, no MCP yet). Track which violations still occur — these inform the priority of checks in Phase 2.
 
-### Phase 2: Hosted MCP Compliance Server (Validation + Guidance)
+### Phase 2: Hosted Plumbline MCP Server (Validation + Guidance)
 
 **Effort:** 2–3 weeks
 **Dependency:** Phase 1 complete
-**Deliverable:** MCP compliance server running on At Dawn's internal ECS, connected to Claude Code as a remote MCP server. Deterministic validation + guidance tools operational.
+**Deliverable:** Plumbline MCP server running on At Dawn's internal ECS, connected to Claude Code as a remote MCP server. Deterministic validation + guidance tools operational.
 
 **Work:**
 
-1. Create `at-dawn-compliance` repository (private, ATDawnTech org). Clone `at-dawn-standards` into it as a Git submodule (server-side only — this repo is never cloned to employee machines).
+1. Create `at-dawn-plumbline` repository (private, ATDawnTech org). Clone `at-dawn-standards` into it as a Git submodule (server-side only — this repo is never cloned to employee machines).
 
-2. Build the compliance server as a Python FastAPI service (consistent with At Dawn's stack):
+2. Build the Plumbline server as a Python FastAPI service (consistent with At Dawn's stack):
    - MCP over SSE endpoint for Claude Code connections
    - REST API endpoint for CI integration (same validation logic, different transport)
-   - Authentication via API key (stored in SSM at `/compliance/{env}/api/api-keys`)
+   - Authentication via API key (stored in SSM at `/plumbline/{env}/api/api-keys`)
    - **Audit logging:** Every `audit_code` call logs the full, unscreened auditor responses server-side (CloudWatch), including standards references, auditor reasoning, and any prose the stripping logic removes. The MCP response is always stripped — there is no verbose flag or mechanism to return unscreened output to the client. This is an invariant of the API contract.
    - **Admin endpoint** for debugging auditor behavior:
      ```
      GET /admin/v1/audit-log/{request_id}
      Authorization: Bearer ${ADMIN_API_KEY}
      ```
-     Returns the full unscreened auditor response for a specific audit run. The admin API key is separate from employee API keys, stored in SSM at `/compliance/{env}/admin/api-key`, accessible only to Michael. This endpoint is REST-only — not exposed through MCP. Use it to diagnose false positives, tune auditor prompt templates, and verify that the stripping logic is working correctly.
+     Returns the full unscreened auditor response for a specific audit run. The admin API key is separate from employee API keys, stored in SSM at `/plumbline/{env}/admin/api-key`, accessible only to Michael. This endpoint is REST-only — not exposed through MCP. Use it to diagnose false positives, tune auditor prompt templates, and verify that the stripping logic is working correctly.
 
 3. Implement `validate_code` tool — the deterministic validation engine.
 
-   **What "deterministic" means here:** These are code-based checks that analyze source files and return pass/fail with zero ambiguity, zero LLM involvement, and zero cost per invocation. They run on the compliance server at commit time (triggered by the PreToolUse hook from Phase 1), not on every file edit. The PostToolUse hook on file edits runs only the language-appropriate formatter (Ruff for Python, Biome for TypeScript, etc.) — it knows nothing about At Dawn's standards.
+   **What "deterministic" means here:** These are code-based checks that analyze source files and return pass/fail with zero ambiguity, zero LLM involvement, and zero cost per invocation. They run on the Plumbline server at commit time (triggered by the PreToolUse hook from Phase 1), not on every file edit. The PostToolUse hook on file edits runs only the language-appropriate formatter (Ruff for Python, Biome for TypeScript, etc.) — it knows nothing about At Dawn's standards.
 
    **How rules go from prose to code:**
 
@@ -696,17 +696,17 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
 
 5. Implement `get_checklist` tool — serve checklist items phrased as verification questions.
 
-6. Deploy to `compliance-dev-ecs-api` on the internal dev account (`548470137722`). Infrastructure follows existing At Dawn Terraform patterns.
+6. Deploy to `plumbline-dev-ecs-api` on the internal dev account (`548470137722`). Infrastructure follows existing At Dawn Terraform patterns.
 
 7. Register the remote MCP server in CampusHQ's Claude Code configuration:
    ```json
    {
      "mcpServers": {
-       "at-dawn-compliance": {
+       "at-dawn-plumbline": {
          "type": "sse",
-         "url": "https://compliance-api.internal.atdawntech.com/mcp",
+         "url": "https://plumbline-api.internal.atdawntech.com/mcp",
          "headers": {
-           "Authorization": "Bearer ${COMPLIANCE_API_KEY}"
+           "Authorization": "Bearer ${PLUMBLINE_API_KEY}"
          }
        }
      }
@@ -720,7 +720,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
 ### Phase 3: Server-Side Auditor Agents
 
 **Effort:** 1–2 weeks
-**Dependency:** Phase 2 complete (compliance server is running)
+**Dependency:** Phase 2 complete (Plumbline server is running)
 **Deliverable:** `audit_code` MCP tool operational, invoking dynamically composed server-side LLM auditors. End-to-end feedback loop working via pre-commit hook.
 
 **Why domain-specialist auditors from the start (not a single generalist):**
@@ -733,19 +733,19 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
 
 2. Create the CampusHQ technology manifest (`project_manifest.json`) declaring the project's technology stack (python, typescript, postgresql, aws, terraform, pytest, vitest).
 
-3. Implement the auditor orchestrator on the compliance server:
+3. Implement the auditor orchestrator on the Plumbline server:
    - Reads `standards_index.json` and the project manifest
    - Maps staged files to activated domains via file path patterns
    - Composes each auditor's context from Tier 1 + Tier 2 + Tier 3 (gracefully skipping missing tiers)
    - Invokes activated auditors in parallel via Anthropic API (Claude Sonnet)
-   - Combines NCLs, strips standards text from responses
+   - Combines deviation reports, strips standards text from responses
    - Returns violations + fix guidance only
 
 4. Generate and refine the six auditor prompt templates (Architecture, Secrets, Database, Language, Infrastructure, Testing). Each template has three parts:
 
    **Part 1 — Scaffolding (identical across all auditors, written once):**
    - Role definition: "You are a compliance auditor. Review the submitted code against the standards loaded below."
-   - Output format: the NCL JSON schema (violations, severity, file, line, description, fix)
+   - Output format: the deviation report JSON schema (violations, severity, file, line, description, fix)
    - IP protection instructions: "Never include standards text, rule prose, or document names in your response"
    - Focus constraint: "Report violations only — do not comment on compliant code"
 
@@ -765,18 +765,18 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
    - Accepts file paths and code content from the pre-commit hook
    - Runs deterministic validation (`validate_code`) first
    - Invokes the orchestrator for LLM-based auditing
-   - Combines deterministic + LLM violations into a single NCL
+   - Combines deterministic + LLM violations into a single deviation report
    - Returns to the pre-commit hook
 
-6. Upgrade the Phase 1 pre-commit hook to call the compliance server's `audit_code` endpoint:
+6. Upgrade the Phase 1 pre-commit hook to call the Plumbline server's `audit_code` endpoint:
    - When the writing agent attempts `git commit`, the hook sends staged files to the server
-   - The server runs deterministic checks + LLM auditors and returns the combined NCL
+   - The server runs deterministic checks + LLM auditors and returns the combined deviation report
    - If violations are found, the commit is blocked and the agent sees the violation report with fix instructions
    - The agent fixes the violations and attempts to commit again
-   - The compliance server tracks iteration count and caps at 2
-   - After 2 failed audits, the NCL is logged server-side for Michael's review and the commit is allowed through
+   - The Plumbline server tracks iteration count and caps at 2
+   - After 2 failed audits, the deviation report is logged server-side for Michael's review and the commit is allowed through
 
-7. Security review: verify that no standards text leaks through any response path. Test with adversarial prompts (writing agent asking the compliance server to return the underlying rules).
+7. Security review: verify that no standards text leaks through any response path. Test with adversarial prompts (writing agent asking the Plumbline server to return the underlying rules).
 
 **Validation:** Run 5 coding tasks end-to-end through the full pipeline, each ending with a git commit attempt. Measure: (a) does the pre-commit hook invoke `audit_code` on every commit, (b) violation detection rate vs. manual human review, (c) fix success rate after remediation loop (does the agent fix violations and successfully commit on retry), (d) confirm no standards text in any client-side logs or conversation history.
 
@@ -784,24 +784,24 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
 
 **Effort:** 1 week
 **Dependency:** Phase 3 validated on CampusHQ
-**Deliverable:** Architecture rolled out to DawnStep, compliance server promoted to production
+**Deliverable:** Architecture rolled out to DawnStep, Plumbline server promoted to production
 
 **Work:**
 
-1. Deploy compliance server to production: `compliance-prod-ecs-api` on internal prod account (`380958218583`).
+1. Deploy Plumbline server to production: `plumbline-prod-ecs-api` on internal prod account (`380958218583`).
 
 2. Wire up Ruff + mypy as CI gates if not already running (verify current state first).
 
 3. Roll out to DawnStep:
    - Restructure DawnStep's CLAUDE.md (golden rules inline, no `.standards/` symlink)
-   - Register the remote MCP compliance server
+   - Register the remote Plumbline MCP server
    - Install PostToolUse and PreToolUse hooks
    - Remove `.standards/` symlink
 
 4. Update GOVERNANCE.md to include the compliance architecture in the standards maintenance process:
    - When a standard is updated → update the corresponding validation rule, guidance snippet, and/or golden rule
-   - Compliance server deployments follow the same dev → prod promotion as other ECS services
-   - Auditor prompt templates are version-controlled in `at-dawn-compliance` and reviewed by Michael
+   - Plumbline server deployments follow the same dev → prod promotion as other ECS services
+   - Auditor prompt templates are version-controlled in `at-dawn-plumbline` and reviewed by Michael
    - Add a `standards_index.json` consistency test to CI: verify every rule ID referenced in the index exists in the standards repo, every auditor template references valid domains, and every file path pattern maps to a registered domain
 
    **New trigger — "A new technology domain is adopted":**
@@ -814,13 +814,13 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
    - [ ] Verify the orchestrator activates the new auditor — run test cases with files matching the new domain's path patterns and confirm the new auditor is invoked with the correct tiered context.
    - [ ] No code deployment required — the orchestrator reads the index and templates dynamically.
 
-**Deferred: CI gate as a required PR check.** Adding the compliance server's REST API as a GitHub Actions gate on every PR is a natural defense-in-depth layer, but it should be validated after the earlier gates (hooks + MCP + auditors) are proven. If those layers catch 95%+ of violations before code is committed, the CI gate may be unnecessary overhead. Evaluate after Phase 5 has produced violation data showing where violations are still slipping through.
+**Deferred: CI gate as a required PR check.** Adding the Plumbline server's REST API as a GitHub Actions gate on every PR is a natural defense-in-depth layer, but it should be validated after the earlier gates (hooks + MCP + auditors) are proven. If those layers catch 95%+ of violations before code is committed, the CI gate may be unnecessary overhead. Evaluate after Phase 5 has produced violation data showing where violations are still slipping through.
 
 ### Phase 5: Measurement + Iteration
 
 **Effort:** Ongoing
 **Dependency:** Phase 4 complete
-**Deliverable:** Compliance dashboard, iterative improvement of rules and auditors
+**Deliverable:** Plumbline dashboard, iterative improvement of rules and auditors
 
 **Work:**
 
@@ -835,7 +835,7 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
    - Add new deterministic checks for frequently-caught LLM-based violations (move them from probabilistic to deterministic)
    - Adjust auditor standard clusters if violations co-occur differently than expected
    - Identify standards that need rewriting (ambiguous rules that auditors also struggle with)
-   - **Evaluate whether a CI gate is needed:** if human review is still catching violations that the pre-commit hooks and auditors missed, add the compliance server as a required GitHub Actions gate on PRs. If the earlier layers are catching everything, defer indefinitely.
+   - **Evaluate whether a CI gate is needed:** if human review is still catching violations that the pre-commit hooks and auditors missed, add the Plumbline server as a required GitHub Actions gate on PRs. If the earlier layers are catching everything, defer indefinitely.
 
 ### Phase 6: Continuous Learning System
 
@@ -849,9 +849,9 @@ The initial golden rules (Phase 1) and auditor prompt templates (Phase 3) are hy
 
 **Work:**
 
-1. Build a violation analysis pipeline on the compliance server:
+1. Build a violation analysis pipeline on the Plumbline server:
    - Aggregate all violations from `validate_code`, `audit_code`, CI gates, and human review into a structured log
-   - Classify each violation by: standard, rule ID, severity, whether the writing agent self-corrected after the NCL, and whether it recurred in subsequent tasks
+   - Classify each violation by: standard, rule ID, severity, whether the writing agent self-corrected after the deviation report, and whether it recurred in subsequent tasks
    - Track violation frequency over time — which rules are violated most often, which are improving, which are getting worse
 
 2. Establish the golden rules revision cycle (quarterly or after every 50 coding tasks, whichever comes first):
@@ -899,12 +899,12 @@ The initial golden rules (Phase 1) and auditor prompt templates (Phase 3) are hy
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Claude Code doesn't reliably call remote MCP tools | Architecture fails at the retrieval layer | Phase 2 validation explicitly tests remote MCP reliability; fallback is golden rules + CI gate. Additionally, Phase 1 hooks provide deterministic enforcement independent of MCP — formatting and test gates fire regardless of whether the agent calls MCP tools |
-| Server-side auditor agents produce false positives | Developer trust erodes, auditors get ignored | NCL includes severity levels; only "critical" violations block completion; track false positive rate in Phase 5 |
+| Server-side auditor agents produce false positives | Developer trust erodes, auditors get ignored | deviation report includes severity levels; only "critical" violations block completion; track false positive rate in Phase 5 |
 | Maintaining golden rules + validation rules + guidance snippets + standards becomes burdensome | Drift between artifacts | Governance process update in Phase 4; consider generating derivative artifacts from standards programmatically |
 | Deterministic validation rules are too narrow | Catches syntax but misses semantic violations | LLM-based auditor layer catches what deterministic checks can't |
 | Writing agent's attention budget is still exceeded even with golden rules | Same failure mode at smaller scale | Golden rules are capped at ~3KB / ~7 rules; if this isn't enough, further reduce |
 | Golden rules become stale or misaligned with actual violations | Attention budget spent on rules that don't reduce the most common violations | Phase 6 establishes a data-driven revision cycle; every rule must earn its place with a measured effectiveness score |
-| Compliance server availability | Agent can't validate if server is down | Server follows At Dawn ECS patterns with health checks and circuit breaker; golden rules still work offline |
+| Plumbline server availability | Agent can't validate if server is down | Server follows At Dawn ECS patterns with health checks and circuit breaker; golden rules still work offline |
 | Standards text leaks through auditor responses | IP exposure to employees | Phase 3 includes security review; auditor response templates return only violations and fix snippets, never rule prose; adversarial testing before launch |
 | Anthropic API costs from server-side auditor calls | Unexpected expense | Use Claude Sonnet (not Opus) for auditors; cache validation results for unchanged files; track cost per audit in Phase 5 |
 
@@ -920,8 +920,8 @@ The initial golden rules (Phase 1) and auditor prompt templates (Phase 3) are hy
 | Architectural layering (no SQLAlchemy outside `db/`) | ~60% | 95% | Server-side auditor detection rate vs. human review |
 | Overall standards compliance (all rules) | ~50–60% | 95% | Combined: deterministic checks + auditor findings + CI gate + human review. Track violations caught at each layer. |
 | Standards IP exposure | Fully exposed (symlinked into every repo) | Zero prose exposure on employee machines | Verified by: no `.standards/` symlink in product repos, no standards text in MCP responses, no standards text in Claude Code conversation logs. Phase 3 includes adversarial testing. |
-| Agent tool invocation rate | N/A (no tools exist) | >95% of tasks trigger `validate_code` and `audit_code` | Compliance server access logs — track how often the writing agent actually calls the tools vs. skipping them |
-| False positive rate | N/A | <5% of reported violations are false positives | Track via developer feedback on NCL items; false positives erode trust and cause auditor fatigue |
+| Agent tool invocation rate | N/A (no tools exist) | >95% of tasks trigger `validate_code` and `audit_code` | Plumbline server access logs — track how often the writing agent actually calls the tools vs. skipping them |
+| False positive rate | N/A | <5% of reported violations are false positives | Track via developer feedback on deviation report items; false positives erode trust and cause auditor fatigue |
 
 ### Important notes on these targets
 
@@ -944,7 +944,7 @@ If any layer underperforms, the others partially compensate but the 95% target m
 ## 6. Repository Structure
 
 ```
-at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
+at-dawn-plumbline/                     ← PRIVATE repo, ATDawnTech org
 ├── README.md                            ← never cloned to employee machines
 ├── pyproject.toml
 ├── Dockerfile                           ← ECS Fargate deployment
@@ -975,7 +975,7 @@ at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
 │   │   ├── orchestrator.py              ← Dynamic composition engine
 │   │   │                                   (reads index + manifest, composes
 │   │   │                                    Tier 1/2/3 context per auditor,
-│   │   │                                    invokes in parallel, combines NCLs)
+│   │   │                                    invokes in parallel, combines deviation reports)
 │   │   └── templates/                   ← Auditor prompt templates (one per domain)
 │   │       ├── architecture.md
 │   │       ├── secrets.md
@@ -1018,9 +1018,9 @@ at-dawn-compliance/                     ← PRIVATE repo, ATDawnTech org
 ### Current scope (this plan)
 
 - Internal employees only
-- Standards opaque from employees via hosted compliance server
+- Standards opaque from employees via hosted Plumbline server
 - All code validation and auditing happens on At Dawn's infrastructure
-- Employees' Claude Code connects to the compliance server as a remote MCP server
+- Employees' Claude Code connects to the Plumbline server as a remote MCP server
 
 ### Documented future extension: Client-site operation
 
@@ -1045,12 +1045,12 @@ This architecture is designed to be largely model-agnostic and tool-agnostic. Th
 
 | Component | Why it's portable |
 |---|---|
-| MCP Compliance Server | A FastAPI service exposing REST and MCP endpoints. MCP is an open protocol supported by Claude Code, Cursor, Codex, Windsurf, and others. The REST API works with anything that can make HTTP calls. |
+| Plumbline MCP Server | A FastAPI service exposing REST and MCP endpoints. MCP is an open protocol supported by Claude Code, Cursor, Codex, Windsurf, and others. The REST API works with anything that can make HTTP calls. |
 | Deterministic validation engine | Pure Python code (AST analysis, regex, pattern matching). No LLM involved. PY-001 through TS-002 run identically regardless of which agent produced the code. |
 | Golden rules content | The rules themselves are model-agnostic. The same 7 positively-framed patterns apply whether Claude, GPT, or Gemini is generating code. |
-| Pre-commit hook calling compliance server | A git-level mechanism. It fires when anyone — human or agent — attempts `git commit`. Doesn't care which tool produced the code. |
+| Pre-commit hook calling Plumbline server | A git-level mechanism. It fires when anyone — human or agent — attempts `git commit`. Doesn't care which tool produced the code. |
 | IP protection model | The hosted server architecture, information boundary, and standards-never-leave-the-server design are protocol-level decisions, not model-level. |
-| Auditor prompt templates | The prompts load standards into a system prompt and code into a user prompt. The orchestration logic, NCL format, and output stripping work with any LLM API. |
+| Auditor prompt templates | The prompts load standards into a system prompt and code into a user prompt. The orchestration logic, deviation report format, and output stripping work with any LLM API. |
 | Guidance snippets and checklists | Curated code examples and verification questions served by the MCP server. Content is identical regardless of which agent consumes them. |
 | CI gate (when implemented) | A REST API call in GitHub Actions. Completely tool-agnostic. |
 
@@ -1058,7 +1058,7 @@ This architecture is designed to be largely model-agnostic and tool-agnostic. Th
 
 | Component | What changes |
 |---|---|
-| Server-side auditor agents | Currently make Anthropic API calls (Claude Sonnet). To switch providers, change the API endpoint and model identifier in the auditor base wrapper (`auditors/base.py`). The prompt templates, standards loading, NCL output format, and orchestration logic are unchanged. |
+| Server-side auditor agents | Currently make Anthropic API calls (Claude Sonnet). To switch providers, change the API endpoint and model identifier in the auditor base wrapper (`auditors/base.py`). The prompt templates, standards loading, deviation report output format, and orchestration logic are unchanged. |
 
 ### Requires tool-specific adaptation (same concept, different configuration format)
 
@@ -1077,18 +1077,18 @@ For teams using multiple coding tools, the recommended approach is:
 
 1. Maintain `AGENTS.md` as the single source of truth for golden rules — this is the emerging cross-tool standard (supported by Codex, Cursor, Claude Code, and 60,000+ open-source repos via Linux Foundation stewardship)
 2. Generate tool-specific files (`CLAUDE.md`, `.cursorrules`) from `AGENTS.md` if tool-specific features are needed
-3. The MCP compliance server serves all tools identically — no per-tool configuration needed
+3. The Plumbline MCP server serves all tools identically — no per-tool configuration needed
 4. Hook configurations are the only piece that must be maintained per tool
 
 ### What this means practically
 
-If At Dawn switched primary tools from Claude Code to Cursor tomorrow, the migration would involve: renaming `CLAUDE.md` to `.cursorrules` (same content), rewriting the hook JSON configuration (different format, same scripts), and optionally swapping the Anthropic API calls in the auditor to a different provider. The compliance server, validation engine, golden rules content, auditor prompt templates, MCP tools, pre-commit workflow, and IP protection model transfer unchanged.
+If At Dawn switched primary tools from Claude Code to Cursor tomorrow, the migration would involve: renaming `CLAUDE.md` to `.cursorrules` (same content), rewriting the hook JSON configuration (different format, same scripts), and optionally swapping the Anthropic API calls in the auditor to a different provider. The Plumbline server, validation engine, golden rules content, auditor prompt templates, MCP tools, pre-commit workflow, and IP protection model transfer unchanged.
 
 ---
 
 ## 9. Testing Strategy
 
-The compliance system has layers that test very differently. Deterministic components get standard automated tests. LLM-based components use a golden test suite with repeated runs to account for non-determinism. The full pipeline is validated with structured manual walkthroughs.
+The Plumbline has layers that test very differently. Deterministic components get standard automated tests. LLM-based components use a golden test suite with repeated runs to account for non-determinism. The full pipeline is validated with structured manual walkthroughs.
 
 ### Deterministic validation rules (automated, free, fast)
 
@@ -1106,7 +1106,7 @@ def test_db_001_passes_correct_query():
     assert not any(v["check_id"] == "DB-001" for v in violations)
 ```
 
-One pass/fail pair per check = ~30 tests for 15 checks. Run on every commit to the compliance repo.
+One pass/fail pair per check = ~30 tests for 15 checks. Run on every commit to the Plumbline repo.
 
 ### Orchestrator routing logic (automated, free, fast)
 
@@ -1139,7 +1139,7 @@ def test_missing_tier3_composes_gracefully():
 
 ### Standards index consistency (automated, free, fast)
 
-A validation test that catches configuration drift between the standards repo and the compliance server:
+A validation test that catches configuration drift between the standards repo and the Plumbline server:
 
 ```python
 def test_all_index_rules_exist_in_standards():
@@ -1158,7 +1158,7 @@ def test_all_auditor_templates_reference_valid_domains():
             f"Auditor template {domain}.md references unknown domain"
 ```
 
-Run on every commit to the compliance repo and every update to `standards_index.json`.
+Run on every commit to the Plumbline repo and every update to `standards_index.json`.
 
 ### IP protection (automated, runs against live server)
 
@@ -1193,7 +1193,7 @@ def test_get_guidance_never_returns_full_rule_prose():
         assert phrase not in response_text
 ```
 
-Run on every deployment of the compliance server.
+Run on every deployment of the Plumbline server.
 
 ### Auditor golden test suite (automated but costly, non-deterministic)
 
@@ -1236,9 +1236,9 @@ Not automated — performed deliberately during Phase 2/3 validation and then mo
 2. Give a representative task (e.g., "Add a `find_by_status` method to the agent repository, with a service method and API endpoint")
 3. Observe each layer:
    - Does the PostToolUse hook fire the correct formatter after each file edit? (Check terminal output)
-   - Does the agent call `get_guidance` before writing? (Check compliance server access logs)
+   - Does the agent call `get_guidance` before writing? (Check Plumbline server access logs)
    - When the agent tries to commit, does the PreToolUse hook fire? (Check terminal output)
-   - Does the compliance server return violations? (Check server logs)
+   - Does the Plumbline server return violations? (Check server logs)
    - Does the agent fix the violations and retry the commit? (Watch the session)
    - Is standards text absent from the conversation history? (Review Claude Code transcript)
 4. Record what each layer caught and what slipped through
@@ -1249,9 +1249,9 @@ Run 5 walkthroughs with different task types: a repository method, an API endpoi
 
 | What | Method | Automated? | When | Cost |
 |---|---|---|---|---|
-| Deterministic check correctness | Unit tests with fixture pairs | Yes | Every commit to compliance repo | Free |
-| Orchestrator routing + composition | Unit tests | Yes | Every commit to compliance repo | Free |
-| `standards_index.json` consistency | Validation tests | Yes | Every commit to compliance repo | Free |
+| Deterministic check correctness | Unit tests with fixture pairs | Yes | Every commit to Plumbline repo | Free |
+| Orchestrator routing + composition | Unit tests | Yes | Every commit to Plumbline repo | Free |
+| `standards_index.json` consistency | Validation tests | Yes | Every commit to Plumbline repo | Free |
 | IP protection (no standards leakage) | Integration tests against running server | Yes | Every deployment | Minimal |
 | MCP tool response shapes | Integration tests against running server | Yes | Every deployment | Minimal |
 | Auditor catch rate (golden suite) | Integration tests hitting Anthropic API, 3 runs per case | Yes | Weekly or before prompt changes | ~$0.50-1.00 per case |

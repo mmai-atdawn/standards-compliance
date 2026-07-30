@@ -1,7 +1,9 @@
-# Corpus Formalization Methodology — prose standards → V2-consumable rule corpus
+# Plumbline — Standards Conversion Methodology
+
+Prose standards → Plumbline-consumable rule corpus.
 
 **Status:** v0 — the methodology as designed, before its first full execution. Each engagement hardens it (FR-11.5); treat stage acceptance criteria as the stable part and effort estimates as unknown until measured.
-**What this is:** the end-to-end process behind the claim in `competitive-advantages.md` §5.6 — "shaping client standards into V2-consumable form is proprietary methodology with proprietary tooling." This document *is* that methodology. The client owns the output corpus; this process and its tooling are At Dawn IP.
+**What this is:** the end-to-end process behind the claim in `competitive-advantages.md` §5.6 — "shaping client standards into Plumbline-consumable form is proprietary methodology with proprietary tooling." This document *is* that methodology. The client owns the output corpus; this process and its tooling are At Dawn IP.
 **Working pattern throughout:** *agent drafts, consultant decides* — LLM extraction and drafting, deterministically validated, human-adjudicated. The agent never decides what a client's standard means.
 
 ```mermaid
@@ -62,7 +64,7 @@ Assign each atom a **domain** (which auditor owns it: architecture, secrets, dat
 
 Walk the decidability ladder, top to bottom, per atom:
 
-1. **`toolchain`** — a public linter rule covers it → map to the tool + rule ID; the client's linter config becomes a generated artifact of the index (FR-3.5). Never executed by V2.
+1. **`toolchain`** — a public linter rule covers it → map to the tool + rule ID; the client's linter config becomes a generated artifact of the index (FR-3.5). Never executed by Plumbline.
 2. **`deterministic`** — a function of source code returns pass/fail with zero ambiguity → spec the check (AST / regex / file-topology), and author the **fixture pair** (violating + compliant) *in this stage*; the fixtures are the check's acceptance test and Stage 5's raw material.
 3. **`hybrid`** — mechanical pre-filter exists but residual judgment remains → both a check spec and auditor instructions.
 4. **`llm`** — requires intent, cross-file, or architectural judgment → auditor instructions only.

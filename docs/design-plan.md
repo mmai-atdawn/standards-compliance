@@ -1,7 +1,7 @@
-# At Dawn Standards Compliance System — Design Plan
+# Plumbline — Design Plan
 
 **Date:** 2026-07-30
-**Scope:** Technical design for the requirements in `functional-spec.md`. Strategy in `standards-compliance-plan.md`; routing algorithm detail in `routing-algorithms.md`.
+**Scope:** Technical design for the requirements in `functional-spec.md`. Strategy in `plumbline-plan.md`; routing algorithm detail in `routing-algorithms.md`.
 
 ---
 
@@ -12,11 +12,11 @@ flowchart LR
     subgraph LOCAL["EMPLOYEE MACHINE"]
         WA["Writing agent<br/>Claude Code / Codex / Cursor<br/>golden rules in AGENTS.md (~3KB)"]
         GH["git pre-commit hook<br/>fires for any tool or human"]
-        PTU["Claude Code PreToolUse hook<br/>surfaces NCL into agent context"]
+        PTU["Claude Code PreToolUse hook<br/>surfaces deviation report into agent context"]
         FMT["PostToolUse format dispatch<br/>local only — never calls server"]
     end
 
-    subgraph SRV["AT DAWN INFRA — compliance-env-ecs-api, FastAPI on ECS Fargate<br/>internal AWS: 548470137722 dev / 380958218583 prod"]
+    subgraph SRV["AT DAWN INFRA — plumbline-env-ecs-api, FastAPI on ECS Fargate<br/>internal AWS: 548470137722 dev / 380958218583 prod"]
         TOOLS["Tools<br/>validate_code · get_guidance<br/>get_checklist · audit_code"]
         subgraph PIPE["audit pipeline"]
             direction TB
@@ -24,7 +24,7 @@ flowchart LR
             P2["2 · router<br/>activate → compose → pack"]
             P3["3 · auditors<br/>parallel, Anthropic API"]
             P4["4 · verifiers<br/>adversarial refute pass"]
-            P5["5 · NCL assembly + strip"]
+            P5["5 · deviation report assembly + strip"]
             P1 --> P2 --> P3 --> P4 --> P5
         end
         STD[("standards/ git submodule<br/>server-side ONLY")]
@@ -47,7 +47,7 @@ flowchart LR
     ADMIN -- "REST /admin" --> LOG
 ```
 
-Deployment, naming, networking, SSM paths follow existing At Dawn conventions (`{product}-{env}-*`; params under `/compliance/{env}/...`). API keys: per-employee SSM SecureStrings; admin key separate; CI via OIDC role.
+Deployment, naming, networking, SSM paths follow existing At Dawn conventions (`{product}-{env}-*`; params under `/plumbline/{env}/...`). API keys: per-employee SSM SecureStrings; admin key separate; CI via OIDC role.
 
 ---
 
@@ -56,7 +56,7 @@ Deployment, naming, networking, SSM paths follow existing At Dawn conventions (`
 Extends plan §6; new modules marked ★.
 
 ```
-at-dawn-compliance/
+at-dawn-plumbline/
 ├── server/
 │   ├── main.py                  # FastAPI + MCP-over-SSE
 │   ├── auth.py                  # employee / admin / OIDC
@@ -97,7 +97,7 @@ at-dawn-compliance/
   "severity": "critical",
   "enforcement": "hybrid",            // deterministic | llm | hybrid | toolchain
                                        //   toolchain = covered by commodity lint config
-                                       //   (ruff/eslint/etc.); indexed for coverage, never executed by V2
+                                       //   (ruff/eslint/etc.); indexed for coverage, never executed by Plumbline
   "always_load": true,                 // bypasses retrieval scoring (critical rules)
   "source": "postgresql.md#R3",       // server-side reference; NEVER serialized to clients
   "rule_text": "…",
@@ -140,7 +140,7 @@ CREATE TABLE findings (
 
 `violation_rate(rule) = findings(confirmed) / activations`, trailing window. Feeds packing (LATER) and golden-rule revision (LATER).
 
-### 3.4 NCL — Non-Compliance List (the client-bound response)
+### 3.4 Deviation report (the client-bound response)
 
 Per plan §C — envelope `{data, meta, error}`; violations carry `rule_id` (opaque), severity, file, line, description, fix; plus `auditors_invoked`, `pass`, `iteration`, `max_iterations`. **No `source`, no document names, no rationale.** Serializer is a strict allowlist (§6.3).
 
@@ -169,8 +169,8 @@ Values are outputs of the sweep protocol (`routing-algorithms.md` §2) — place
 
 ### 4.2 Hook contracts
 
-- **git pre-commit** (portable, any tool/human): collect staged files → `POST /v1/audit` → exit non-zero on critical violations, print NCL; iteration count passed via commit-attempt header; **fails open with a warning on server unreachability** (availability NFR).
-- **Claude Code PreToolUse** (UX layer): detects `git commit` in Bash calls, renders the NCL into agent context so the agent self-fixes; deterministic gate remains the git hook.
+- **git pre-commit** (portable, any tool/human): collect staged files → `POST /v1/audit` → exit non-zero on critical violations, print deviation report; iteration count passed via commit-attempt header; **fails open with a warning on server unreachability** (availability NFR).
+- **Claude Code PreToolUse** (UX layer): detects `git commit` in Bash calls, renders the deviation report into agent context so the agent self-fixes; deterministic gate remains the git hook.
 - **PostToolUse format dispatch**: local only, per plan Phase 1; never calls the server.
 
 ---
@@ -198,35 +198,35 @@ flowchart TD
     F["5 · assemble<br/>merge deterministic + verified findings;<br/>dedupe by rule_id, file, line;<br/>strip via allowlist serializer"]
     F --> G[("ledger rows:<br/>audits · activations · findings")]
     F --> H[("unscreened audit log")]
-    F --> I["NCL response"]
+    F --> I["deviation report response"]
 ```
 
 Iteration cap: server tracks attempts per (project, branch) — after 2 failing audits, allow + flag for admin review.
 
 ### 5.1 LLM invocation backends
 
-Everything around the LLM call — routing, composition, packing, templates, parsing, verification logic, NCL assembly, ledger writes — is deterministic code and backend-independent. Only inference is pluggable (`auditors/base.py`), and **the backend is a client purchase decision**:
+Everything around the LLM call — routing, composition, packing, templates, parsing, verification logic, deviation report assembly, ledger writes — is deterministic code and backend-independent. Only inference is pluggable (`auditors/base.py`), and **the backend is a client purchase decision**:
 
 | Backend | Mechanism | Billing |
 |---|---|---|
 | `api` | Server-side API calls (provider-swappable, FR-9.4); prompt-cached rule slices; measured budgets; parallel invocation | At Dawn-billed (hosted tier) **or** the client's own API key — chosen at purchase |
 | `session` | The audit executes inside the **client's own agent session** — the Agent Teams gate pattern: a reviewer/auditor terminal the client runs on their CLI subscription calls MCP tools to fetch its composed, packed auditor context and to submit candidate findings for deterministic validation + verification | The client's existing CLI subscription |
 
-**Headless CLI driving is vendor-policy-gated, and prohibited for Claude.** Driving `claude -p` programmatically as a service inference backend puppets a consumer subscription as an API substitute — off-limits. Other vendors' CLIs (Codex, Gemini) are neither assumed allowed nor assumed banned: a per-vendor adapter ships **only after a documented review of that vendor's terms confirms the usage**, and the review reference is recorded in the adapter. (A CLI billed against the client's own API key is economically just the `api` backend and is judged as such.) The `session` backend is different in kind regardless of vendor: the client's own interactive agent session does the auditing work (exactly as Agent Teams gate terminals already legitimately do), and V2 supplies context and validates output through the same public MCP contract as any other caller (decision 6.9).
+**Headless CLI driving is vendor-policy-gated, and prohibited for Claude.** Driving `claude -p` programmatically as a service inference backend puppets a consumer subscription as an API substitute — off-limits. Other vendors' CLIs (Codex, Gemini) are neither assumed allowed nor assumed banned: a per-vendor adapter ships **only after a documented review of that vendor's terms confirms the usage**, and the review reference is recorded in the adapter. (A CLI billed against the client's own API key is economically just the `api` backend and is judged as such.) The `session` backend is different in kind regardless of vendor: the client's own interactive agent session does the auditing work (exactly as Agent Teams gate terminals already legitimately do), and Plumbline supplies context and validates output through the same public MCP contract as any other caller (decision 6.9).
 
 `session`-backend notes: (a) composed rule context surfaces inside the client's session transcript — acceptable because the corpus at a client site is the client's own (product-overview §8); visibility beyond the session remains a per-client governance choice; (b) attention budgets are per *(backend, model)* and sweeps run through the same abstraction; (c) findings return through a submit tool and pass the same verification + allowlist serialization as `api`-backend findings; (d) ledger and activation logging are written by the engine, never trusted from the session.
 
 ### 5.2 Deterministic check placement — definition centralized, execution portable
 
-Three classes of deterministic checking, with different relationships to V2:
+Three classes of deterministic checking, with different relationships to Plumbline:
 
-| Class | Examples | Defined in | Executed in | Touches V2? |
+| Class | Examples | Defined in | Executed in | Touches Plumbline? |
 |---|---|---|---|---|
 | Commodity lint/format | ruff, eslint, biome, mypy, terraform fmt | The tool's public ruleset + repo config | Local hooks + client CI, as today | **Never at runtime.** Indexed as `enforcement: toolchain` for coverage accounting; the engagement may *generate* linter configs from the rule index as a consulting deliverable |
-| Custom deterministic checks | tenant filters, envelope shape, client-specific AST/regex patterns | **The rule index — always.** V2 compiles rule records into executable checks | Server-side by default (`/v1/validate`, `/v1/audit`); *or* distributed as a **check pack** — a signed, versioned build artifact (CI step or FR-11.4 container) running in client CI before merge | **Always at definition/compile time**; execution location is a deployment choice. Client-side execution posts findings to the ledger via a CI reporter (or accumulates locally in disconnected mode) |
-| LLM-judged rules | layering intent, transaction scope | The rule index | V2 pipeline only (`api` or `session` backend) | Always |
+| Custom deterministic checks | tenant filters, envelope shape, client-specific AST/regex patterns | **The rule index — always.** Plumbline compiles rule records into executable checks | Server-side by default (`/v1/validate`, `/v1/audit`); *or* distributed as a **check pack** — a signed, versioned build artifact (CI step or FR-11.4 container) running in client CI before merge | **Always at definition/compile time**; execution location is a deployment choice. Client-side execution posts findings to the ledger via a CI reporter (or accumulates locally in disconnected mode) |
+| LLM-judged rules | layering intent, transaction scope | The rule index | Plumbline pipeline only (`api` or `session` backend) | Always |
 
-Rule of thumb: **if an off-the-shelf tool with a public ruleset can enforce it, it stays in the toolchain; if it is client-specific and mechanical, V2 is the factory and the check pack is the product; if it needs judgment, it is V2 pipeline only.** The single source of truth is never split: check packs and generated linter configs are build artifacts of the index, so a standard "moving" to CI is a compilation target, not a fork.
+Rule of thumb: **if an off-the-shelf tool with a public ruleset can enforce it, it stays in the toolchain; if it is client-specific and mechanical, Plumbline is the factory and the check pack is the product; if it needs judgment, it is Plumbline pipeline only.** The single source of truth is never split: check packs and generated linter configs are build artifacts of the index, so a standard "moving" to CI is a compilation target, not a fork.
 
 **Caching design:** auditor contexts must be byte-stable across retry iterations — packing is deterministic for a given (rule-set version, diff domains), and the standards slice is placed before the diff with a cache breakpoint after the slice, so iteration 2 reuses the cached rules prefix (cost model in `competitive-advantages.md` §3 depends on this).
 
@@ -244,7 +244,7 @@ Rule of thumb: **if an off-the-shelf tool with a public ruleset can enforce it, 
 | 6.6 | Scout and embeddings retrieval are adoption-gated on the routing harness | Each routing stage must demonstrate recall gain on the harness before joining the pipeline — no speculative complexity |
 | 6.7 | Fail-open commit gate with warning | Server availability must not block all commits; golden rules + formatters still hold the floor; failures logged for admin |
 | 6.8 | Multi-tenancy (FR-11) deferred but namespaced from the start | `project` on every table/manifest today becomes `client/project` later without migration pain |
-| 6.9 | **Standards v2 is a standalone service; Agent Teams is its first customer, not a privileged sibling.** Agent Teams retrofits (FR-12) exclusively through the public contracts (§4 tools, §4.2 hooks) — no private endpoints, no Agent-Teams-specific response fields, no Agent Teams concepts (roles, rubrics, verdicts) in server schemas, and no reverse dependency (the server never assumes callers have a PM/gate structure). Ledger attribution stays generic (`trigger`/caller channel, extensible values). | Preserves the standalone-product option at zero cost: any org's agents, hooks, or CI integrate exactly as Agent Teams does. If a retrofit need cannot be expressed through the public contract, that is a design-review trigger, not a case for a back channel |
+| 6.9 | **Plumbline is a standalone service; Agent Teams is its first customer, not a privileged sibling.** Agent Teams retrofits (FR-12) exclusively through the public contracts (§4 tools, §4.2 hooks) — no private endpoints, no Agent-Teams-specific response fields, no Agent Teams concepts (roles, rubrics, verdicts) in server schemas, and no reverse dependency (the server never assumes callers have a PM/gate structure). Ledger attribution stays generic (`trigger`/caller channel, extensible values). | Preserves the standalone-product option at zero cost: any org's agents, hooks, or CI integrate exactly as Agent Teams does. If a retrofit need cannot be expressed through the public contract, that is a design-review trigger, not a case for a back channel |
 
 ---
 
@@ -252,7 +252,7 @@ Rule of thumb: **if an off-the-shelf tool with a public ruleset can enforce it, 
 
 | Layer | Method | When |
 |---|---|---|
-| Deterministic checks | Fixture-pair unit tests | Every compliance-repo commit |
+| Deterministic checks | Fixture-pair unit tests | Every Plumbline-repo commit |
 | Router (activate/compose/pack) | Unit tests + **routing eval harness** (recall/precision, budget, primacy) | Every change to index, scoring, budgets |
 | IP protection | Fingerprint integration tests + allowlist serializer types | Every deploy |
 | Auditors | Golden suite, 3 runs/case, 2-of-3 threshold | Weekly + before template changes |

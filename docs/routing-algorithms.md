@@ -1,8 +1,8 @@
-# Standards Routing — Algorithm Design Notes
+# Plumbline — Standards Routing Algorithms
 
-**Purpose:** Engineering companion to docs/standards-compliance-plan.md and docs/competitive-advantages.md. Captures the routing-algorithm roadmap — the mechanisms that keep the full standards corpus enforceable without exceeding auditor attention budgets. This is the part of the system identified as the durable technical moat; sharpen here.
+**Purpose:** Engineering companion to docs/plumbline-plan.md and docs/competitive-advantages.md. Captures the routing-algorithm roadmap — the mechanisms that keep the full standards corpus enforceable without exceeding auditor attention budgets. This is the part of the system identified as the durable technical moat; sharpen here.
 
-**Status legend:** `[PLAN]` already specified in the compliance plan · `[NEAR]` next increment · `[UPCOMING]` requires accumulated violation data first
+**Status legend:** `[PLAN]` already specified in the Plumbline plan · `[NEAR]` next increment · `[UPCOMING]` requires accumulated violation data first
 
 ---
 
@@ -108,7 +108,7 @@ rule_id | layer (deterministic | auditor | ci | human) | file | commit
 | severity | iteration | fixed_on_retry | false_positive_flag | timestamp
 ```
 
-- Sources: `validate_code` hits, `audit_code` NCLs (already logged unscreened server-side per Phase 2), CI gate results, and human-review catches via a lightweight path (PR label or `/flag <rule_id>` comment forwarded by CI)
+- Sources: `validate_code` hits, `audit_code` deviation reports (already logged unscreened server-side per Phase 2), CI gate results, and human-review catches via a lightweight path (PR label or `/flag <rule_id>` comment forwarded by CI)
 - **Metric is violations per activation, not raw counts** — so the orchestrator must also log which rules were in which auditor's context per audit (the denominator). It composes the context anyway; logging it is free.
 - Trailing-window rate feeds packing scores (§3) and golden-rule revision (plan Phase 6)
 - Cold start: weeks. Until then, severity-only weighting.

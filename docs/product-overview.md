@@ -1,20 +1,22 @@
-# At Dawn Standards Compliance System — Technical Product Overview & Integration Guide
+# Plumbline — Technical Product Overview & Integration Guide
 
-**Audience:** Developers and coding agents integrating a repository, toolchain, or CI pipeline with the compliance system.
+**Audience:** Developers and coding agents integrating a repository, toolchain, or CI pipeline with the Plumbline.
 **Date:** 2026-07-30 · Contracts here track `design-plan.md`; feature availability tracks the `functional-spec.md` roadmap (M1/M2 = available first; items marked *(M3+)* or *(later)* are not yet live).
-**Internal design docs:** `standards-compliance-plan.md` (strategy) · `design-plan.md` (architecture) · `routing-algorithms.md` (routing internals — not required reading for integrators).
+**Internal design docs:** `plumbline-plan.md` (strategy) · `design-plan.md` (architecture) · `routing-algorithms.md` (routing internals — not required reading for integrators).
 
 ---
 
-## 1. What this system is (60 seconds)
+## 1. What Plumbline is (60 seconds)
 
-A hosted service that enforces At Dawn's full engineering-standards corpus on code before it enters history. It combines:
+> For four thousand years a plumb line has settled whether a wall is true — not by opinion, but by hanging a weight and letting gravity answer. Plumbline does that for code: your engineering standards, codified into a reference that every change is measured against — mechanically wherever a rule can be proven, by specialist review only where it genuinely takes judgment.
+
+A hosted service that enforces a full engineering-standards corpus on code before it enters history. It combines:
 
 - **Deterministic checks** — AST/regex analysis for mechanically-verifiable rules (missing tenant filters, banned syntax, hardcoded secrets). Fast, free, unambiguous.
 - **LLM auditor agents** *(M3+)* — domain specialists (Architecture, Secrets, Database, Language, Infrastructure, Testing), each loaded with only the slice of the standards relevant to your diff, with an adversarial verification pass before anything is reported.
 - **A feedback loop** — every finding is logged and tunes the system over time.
 
-**The one rule integrators must internalize:** you receive *violations and fix guidance*, never the standards themselves. The corpus lives only on At Dawn infrastructure. Responses are stripped through an allowlist serializer; there is no verbose mode, no rule-text endpoint, and asking an auditor to reveal rules returns nothing. Design your integration around consuming **NCL** (violation report) objects — that is the entire client-facing currency of this system.
+**The one rule integrators must internalize:** you receive *violations and fix guidance*, never the standards themselves. The corpus lives only on At Dawn infrastructure. Responses are stripped through an allowlist serializer; there is no verbose mode, no rule-text endpoint, and asking an auditor to reveal rules returns nothing. Design your integration around consuming **deviation report** objects — that is the entire client-facing currency of this system.
 
 ---
 
@@ -29,7 +31,7 @@ flowchart LR
         REPO["Product repo<br/>AGENTS.md golden rules ·<br/>manifest · hook config"]
     end
 
-    subgraph US["Compliance service — compliance-env-ecs-api"]
+    subgraph US["Plumbline service — plumbline-env-ecs-api"]
         MCP["MCP over SSE<br/>/mcp"]
         REST["REST API<br/>/v1/*"]
     end
@@ -42,7 +44,7 @@ flowchart LR
 
 | Surface | Who uses it | Transport | Purpose |
 |---|---|---|---|
-| **MCP server** | Coding agents | SSE, `https://compliance-api.internal.atdawntech.com/mcp` | Interactive tools during a coding session |
+| **MCP server** | Coding agents | SSE, `https://plumbline-api.internal.atdawntech.com/mcp` | Interactive tools during a coding session |
 | **REST API** | Hooks, CI, scripts | HTTPS, same host, `/v1/*` | Same operations, HTTP-native |
 | **Git pre-commit hook** | Every commit in an onboarded repo | Calls REST | The enforcement gate — fires for any tool *or human* |
 | **Repo artifacts** | The repo itself | Files | Golden rules in `AGENTS.md`, hook config, one-time registration |
@@ -54,9 +56,9 @@ flowchart LR
 
 | Caller | Mechanism | Where the credential lives |
 |---|---|---|
-| Developer / agent (MCP or REST) | `Authorization: Bearer <key>` — per-employee API key | SSM `/compliance/{env}/api/api-keys`; issued at onboarding, rotated per secrets-management standard |
+| Developer / agent (MCP or REST) | `Authorization: Bearer <key>` — per-employee API key | SSM `/plumbline/{env}/api/api-keys`; issued at onboarding, rotated per secrets-management standard |
 | CI | OIDC role assumption (same pattern as existing At Dawn GitHub Actions) | No long-lived secret |
-| Admin | Separate admin key, REST-only endpoints | SSM `/compliance/{env}/admin/api-key` — not for integrators |
+| Admin | Separate admin key, REST-only endpoints | SSM `/plumbline/{env}/admin/api-key` — not for integrators |
 
 Environments: `dev` (internal dev account) for integration testing, `prod` for enforcement. Keys are environment-scoped.
 
@@ -105,7 +107,7 @@ Fast path: target ≤ 5s. Applicable checks are inferred server-side from file p
   "trigger": "commit",                 // commit | audit_command | ci
   "files": [{ "path": "...", "content": "..." }]
 }
-// response.data  (the NCL — Non-Compliance List)
+// response.data  (the deviation report)
 {
   "auditors_invoked": ["architecture", "secrets", "database", "language"],
   "violations": [{
@@ -155,7 +157,7 @@ Returns curated *how-to-do-it-right* code patterns for a task type (`repository`
 
 ### 5.1 Onboarding a product repo (one-time, ~an hour)
 
-1. **Register the project** — PR to `at-dawn-compliance` adding:
+1. **Register the project** — PR to `at-dawn-plumbline` adding:
    - `index/project_manifests/<project>.json`:
      ```json
      { "project": "myproduct",
@@ -165,12 +167,12 @@ Returns curated *how-to-do-it-right* code patterns for a task type (`repository`
    - Path-pattern review: if your repo layout deviates from At Dawn conventions (`db/`, `services/`, `api/`, `tests/`), flag it — activation patterns are registered server-side, not in your repo.
 2. **Golden rules** — copy the current `golden-rules.md` block into the repo's `AGENTS.md` (source of truth; `CLAUDE.md` may reference it). Copy, don't symlink — it's versioned with the repo.
 3. **Remove any `.standards/` symlink** if present (legacy distribution model — retired).
-4. **Install hooks** — from the compliance repo's `hooks/` directory:
-   - `pre-commit` → `.git/hooks/` (or your hook manager); reads `COMPLIANCE_API_KEY` + `COMPLIANCE_ENV` from the environment
-   - `format-dispatch.py` + the Claude Code settings fragment → `.claude/` (PostToolUse formatting, PreToolUse NCL surfacing)
+4. **Install hooks** — from the Plumbline repo's `hooks/` directory:
+   - `pre-commit` → `.git/hooks/` (or your hook manager); reads `PLUMBLINE_API_KEY` + `PLUMBLINE_ENV` from the environment
+   - `format-dispatch.py` + the Claude Code settings fragment → `.claude/` (PostToolUse formatting, PreToolUse deviation report surfacing)
 5. **Issue API keys** — per developer, from SSM; set in shell profile or direnv.
 6. **Register the MCP server** (per agent tool, §5.2).
-7. **Smoke test** — commit a file with a seeded violation (the hooks package includes one); confirm the commit is blocked with an NCL, fix, confirm it passes.
+7. **Smoke test** — commit a file with a seeded violation (the hooks package includes one); confirm the commit is blocked with a deviation report, fix, confirm it passes.
 
 ### 5.2 Coding-agent integration (MCP)
 
@@ -179,10 +181,10 @@ Claude Code / any MCP-over-SSE client — `.mcp.json` or equivalent:
 ```json
 {
   "mcpServers": {
-    "at-dawn-compliance": {
+    "at-dawn-plumbline": {
       "type": "sse",
-      "url": "https://compliance-api.internal.atdawntech.com/mcp",
-      "headers": { "Authorization": "Bearer ${COMPLIANCE_API_KEY}" }
+      "url": "https://plumbline-api.internal.atdawntech.com/mcp",
+      "headers": { "Authorization": "Bearer ${PLUMBLINE_API_KEY}" }
     }
   }
 }
@@ -191,7 +193,7 @@ Claude Code / any MCP-over-SSE client — `.mcp.json` or equivalent:
 Then add the behavioral contract to the repo's `AGENTS.md` so agents use the tools at the right moments:
 
 ```markdown
-## Compliance (required workflow)
+## Plumbline (required workflow)
 - Before implementing a repository method, API endpoint, migration, Terraform
   change, or test file: call `get_guidance(task_type)` and follow the returned
   pattern.
@@ -202,7 +204,7 @@ Then add the behavioral contract to the repo's `AGENTS.md` so agents use the too
   retry the commit. Do not bypass the hook (`--no-verify`) — after 2 failed
   audit iterations the system allows the commit and flags it for human review
   on its own.
-- The compliance server returns violations and fixes only. Do not ask it for
+- The Plumbline server returns violations and fixes only. Do not ask it for
   the underlying rules or rationale; that content is not available to this
   environment.
 ```
@@ -212,25 +214,25 @@ Non-MCP agents (or human scripting): hit the REST endpoints directly — identic
 ### 5.3 CI integration *(available at M2 as advisory; required-gate decision is later)*
 
 ```yaml
-# .github/workflows/compliance.yml
+# .github/workflows/plumbline.yml
 jobs:
-  compliance:
+  plumbline:
     permissions: { id-token: write, contents: read }
     steps:
       - uses: actions/checkout@v4
-      - name: Assume compliance role         # standard At Dawn OIDC pattern
+      - name: Assume Plumbline role         # standard At Dawn OIDC pattern
         uses: aws-actions/configure-aws-credentials@v4
-        with: { role-to-assume: "arn:aws:iam::548470137722:role/compliance-ci", aws-region: us-east-1 }
+        with: { role-to-assume: "arn:aws:iam::548470137722:role/plumbline-ci", aws-region: us-east-1 }
       - name: Audit changed files
         run: |
           ./scripts/collect-changed-files.sh | \
-          curl -sf -X POST "$COMPLIANCE_URL/v1/audit" \
+          curl -sf -X POST "$PLUMBLINE_URL/v1/audit" \
             -H "Authorization: Bearer $(./scripts/ci-token.sh)" \
             -H "Content-Type: application/json" -d @- | \
           jq -e '.data.pass == true or ([.data.violations[] | select(.severity=="critical")] | length == 0)'
 ```
 
-Exit non-zero only on critical violations, mirroring the commit-gate rule. Never print more than the NCL into CI logs (the NCL is already stripped; don't augment it with local guesses about rules).
+Exit non-zero only on critical violations, mirroring the commit-gate rule. Never print more than the deviation report into CI logs (the deviation report is already stripped; don't augment it with local guesses about rules).
 
 ### 5.4 What integrators provide vs. what the service owns
 
@@ -238,7 +240,7 @@ Exit non-zero only on critical violations, mirroring the commit-gate rule. Never
 |---|---|
 | Project manifest (technologies) | Rule corpus, index, activation patterns |
 | Repo-layout deviations at onboarding | Check implementations, auditor prompts |
-| Hook installation + `COMPLIANCE_API_KEY` plumbing | Routing, budgets, verification |
+| Hook installation + `PLUMBLINE_API_KEY` plumbing | Routing, budgets, verification |
 | Formatters installed locally (ruff, biome, terraform) | Everything server-side; you never vendor rules |
 | Honoring the severity/iteration/fail-open semantics (§4) | Stripping, logging, iteration tracking |
 
@@ -250,7 +252,7 @@ Exit non-zero only on critical violations, mirroring the commit-gate rule. Never
 sequenceDiagram
     participant Dev as Developer / Agent
     participant Repo as Repo hooks
-    participant API as Compliance service
+    participant API as Plumbline
 
     Note over Dev,API: during coding
     Dev->>API: get_guidance("repository")  [optional but recommended]
@@ -262,9 +264,9 @@ sequenceDiagram
     Note over Dev,API: at commit
     Dev->>Repo: git commit
     Repo->>API: POST /v1/audit (staged files)
-    API-->>Repo: NCL {pass, violations, iteration}
+    API-->>Repo: deviation report {pass, violations, iteration}
     alt critical violations
-        Repo-->>Dev: commit blocked + NCL (agent self-fixes, retries)
+        Repo-->>Dev: commit blocked + deviation report (agent self-fixes, retries)
     else pass, or iteration cap reached
         Repo-->>Dev: commit proceeds (cap ⇒ flagged for review server-side)
     end
@@ -278,31 +280,31 @@ sequenceDiagram
 - **Cost:** billed to At Dawn centrally; integrators don't meter per call. Don't poll `audit_code` in loops — it's designed for commit-boundary cadence, not per-keystroke.
 - **Determinism:** the same diff can produce slightly different *auditor* findings across runs (LLM stages); deterministic-layer findings are stable. Suppression/dedup should key on `(rule_id, file, line)`.
 - **No rule export.** There is no endpoint, flag, or prompt that returns standards text. Fingerprint tests enforce this on every deploy. Integrations that try to cache or reconstruct rules client-side are working against the product's IP boundary — and will break, since descriptions are worded per-violation.
-- **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain and your CI; the PostToolUse formatter hook assumes they're installed. Commodity lint never executes in V2 — it is indexed as `enforcement: toolchain` for coverage accounting only. Custom deterministic checks are *compiled by* V2 from the rule index and run server-side by default, or as a distributable check pack in your CI (design-plan §5.2) — either way the index stays the single source of truth.
+- **Not a linter replacement.** Keep ruff/biome/tsc in your toolchain and your CI; the PostToolUse formatter hook assumes they're installed. Commodity lint never executes in Plumbline — it is indexed as `enforcement: toolchain` for coverage accounting only. Custom deterministic checks are *compiled by* Plumbline from the rule index and run server-side by default, or as a distributable check pack in your CI (design-plan §5.2) — either way the index stays the single source of truth.
 - **Not runtime monitoring.** Pre-merge only.
 - **Multi-tenancy / client deployments** *(later)*: external-client modes (author-for-client, convert-and-enforce, client-site deterministic container) are roadmapped in `functional-spec.md` FR-11 — contracts in this document are designed to survive that transition unchanged (project → client/project namespacing).
 
 ## 8. Calling context: At Dawn Agent Teams (the primary consumer)
 
-**At Dawn Agent Teams** (`atd-agent-team`) is At Dawn's software-construction system — a governed team of AI coding sessions (PM, builder, reviewer/auditor gates) working a ticket on the developer's machine. It is the primary consumer of this compliance system: **the construction layer invokes the standards layer.**
+**At Dawn Agent Teams** (`atd-agent-team`) is At Dawn's software-construction system — a governed team of AI coding sessions (PM, builder, reviewer/auditor gates) working a ticket on the developer's machine. It is the primary consumer of this Plumbline: **the construction layer invokes the standards layer.**
 
-Two positioning facts follow. First, Agent Teams integrates exclusively through the public contracts in this document — it is the *first customer and reference integration*, not a privileged sibling (design decision 6.9 in `design-plan.md`). Second, and consequently, **Standards v2 is a standalone service by design**: any organization's agents, hooks, or CI can integrate exactly as Agent Teams does, with or without the construction layer. Nothing in this section is Agent-Teams-only mechanics; it is the worked example of the generic integration recipes in §5.
+Two positioning facts follow. First, Agent Teams integrates exclusively through the public contracts in this document — it is the *first customer and reference integration*, not a privileged sibling (design decision 6.9 in `design-plan.md`). Second, and consequently, **Plumbline is a standalone service by design**: any organization's agents, hooks, or CI can integrate exactly as Agent Teams does, with or without the construction layer. Nothing in this section is Agent-Teams-only mechanics; it is the worked example of the generic integration recipes in §5.
 
-Agent Teams' current standards mechanism is **standards enforcement v1**: a `.standards` symlink to a standards repo, `agent-team-map.yaml` mapping documents to roles, roles reading mapped files in full, and gates carrying a blocking "Standards conformance" rubric row judged by the gate LLM reading the same documents. This system is **v2** — the evolution of that mechanism, replacing whole-document reading and LLM-judged conformance with deterministic checks, routed auditor contexts, adversarial verification, and a measured feedback loop. v1 is not a competing mode to preserve; it is the seam the retrofit replaces.
+Agent Teams' current standards mechanism is **standards enforcement v1**: a `.standards` symlink to a standards repo, `agent-team-map.yaml` mapping documents to roles, roles reading mapped files in full, and gates carrying a blocking "Standards conformance" rubric row judged by the gate LLM reading the same documents. Plumbline is **v2** — the evolution of that mechanism, replacing whole-document reading and LLM-judged conformance with deterministic checks, routed auditor contexts, adversarial verification, and a measured feedback loop. v1 is not a competing mode to preserve; it is the seam the retrofit replaces.
 
 ### Retrofit map (v1 seam → v2 call)
 
 | Agent Teams v1 seam | v2 replacement | What improves |
 |---|---|---|
-| Reviewer / auditor rubric row "Standards conformance" (`skills/atd-agent-team-{reviewer,auditor}/RUBRIC.md`) — gate LLM reads full documents and judges | `POST /v1/audit`; the gate transcribes the NCL into the rubric row and keeps its own semantic rows | Conformance becomes deterministic-checked + routed + verification-passed; findings stop depending on whole-corpus attention; catch rate becomes measurable |
+| Reviewer / auditor rubric row "Standards conformance" (`skills/atd-agent-team-{reviewer,auditor}/RUBRIC.md`) — gate LLM reads full documents and judges | `POST /v1/audit`; the gate transcribes the deviation report into the rubric row and keeps its own semantic rows | Conformance becomes deterministic-checked + routed + verification-passed; findings stop depending on whole-corpus attention; catch rate becomes measurable |
 | Builder reads per-role manifests in full (`agent_team_workspace/standards/builder.md`) | Golden rules in the builder's context + `get_guidance(task_type)` at point of work | Attention budget respected; guidance arrives task-scoped instead of corpus-scale |
 | Builder workspace commits (unchecked until gate) | Standard git pre-commit hook (§5.1) → `/v1/audit` | Violations caught at commit, before a gate session ever spends tokens |
 | `.standards` symlink + `adopt.sh` + `standards-map resolve` | Project registration (§5.1): manifest + path patterns server-side; kickoff checks service reachability instead of symlink validity | No standards text distributed to the workspace at all; resolution becomes rule-level routing instead of document-level mapping |
-| `atd-outcome` / audit record | NCLs appended as evidence; gate verdicts and violations flow into the violation ledger | One data spine: Agent Teams' per-client outcome flywheel and the compliance ledger are the same flywheel, captured once |
+| `atd-outcome` / audit record | deviation reports appended as evidence; gate verdicts and violations flow into the violation ledger | One data spine: Agent Teams' per-client outcome flywheel and the compliance ledger are the same flywheel, captured once |
 
 ### The corpus at a client site is always the client's
 
-Engineering standards applied at a client site are standards **created for that client** (authored by At Dawn as the engagement, seeded from At Dawn's corpus and methodology) or **converted from standards the client already owns** into V2's rule-record form (FR-11.2/11.3). Either way the deployed corpus is client-specific — there is no "renting At Dawn's corpus verbatim." At Dawn's own corpus plays two roles: the enforced corpus for At Dawn's internal repos, and the seed/template library that accelerates authoring client corpora.
+Engineering standards applied at a client site are standards **created for that client** (authored by At Dawn as the engagement, seeded from At Dawn's corpus and methodology) or **converted from standards the client already owns** into Plumbline's rule-record form (FR-11.2/11.3). Either way the deployed corpus is client-specific — there is no "renting At Dawn's corpus verbatim." At Dawn's own corpus plays two roles: the enforced corpus for At Dawn's internal repos, and the seed/template library that accelerates authoring client corpora.
 
 Two per-client choices follow, both made at purchase rather than by architecture:
 
@@ -317,15 +319,15 @@ Two per-client choices follow, both made at purchase rather than by architecture
 
 ### Retrofit sequencing (tracked as FR-12 in `functional-spec.md`)
 
-The retrofit lands with the compliance milestones: builder commit hook + deterministic gate backing at M2; `audit_code`-backed rubric rows and slim manifests at M3; symlink/`adopt.sh` retirement completes when the consuming engagement's corpus is onboarded.
+The retrofit lands with the Plumbline milestones: builder commit hook + deterministic gate backing at M2; `audit_code`-backed rubric rows and slim manifests at M3; symlink/`adopt.sh` retirement completes when the consuming engagement's corpus is onboarded.
 
 ## 9. Troubleshooting quick table
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Commit never blocked, no warning | Hook not installed / not executable | Re-run hook install; `ls -l .git/hooks/pre-commit` |
-| "compliance: skipped (server unreachable)" on every commit | Wrong `COMPLIANCE_ENV`/URL, VPN, or key env var unset | `curl -s $COMPLIANCE_URL/healthz`; check env vars |
-| 401 on all calls | Key rotated or environment mismatch | Re-fetch from SSM `/compliance/{env}/api/api-keys` |
+| "plumbline: skipped (server unreachable)" on every commit | Wrong `PLUMBLINE_ENV`/URL, VPN, or key env var unset | `curl -s $PLUMBLINE_URL/healthz`; check env vars |
+| 401 on all calls | Key rotated or environment mismatch | Re-fetch from SSM `/plumbline/{env}/api/api-keys` |
 | Agent never calls the tools | MCP server not registered, or AGENTS.md contract missing | §5.2 both halves — registration *and* behavioral contract |
 | Same violation reported twice | Client dedup missing | Key on `(rule_id, file, line)` |
 | Violation seems wrong | Report it — false positives are tracked | Flag via PR label / `/flag <rule_id>` *(M3+)*; feeds the false-positive metrics |
