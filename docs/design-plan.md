@@ -138,7 +138,7 @@ CREATE TABLE findings (
 
 `violation_rate(rule) = findings(confirmed) / activations`, trailing window. Feeds packing (LATER) and golden-rule revision (LATER).
 
-### 3.4 NCL response (client-bound)
+### 3.4 NCL — Non-Compliance List (the client-bound response)
 
 Per plan §C — envelope `{data, meta, error}`; violations carry `rule_id` (opaque), severity, file, line, description, fix; plus `auditors_invoked`, `pass`, `iteration`, `max_iterations`. **No `source`, no document names, no rationale.** Serializer is a strict allowlist (§6.3).
 
@@ -200,6 +200,19 @@ flowchart TD
 ```
 
 Iteration cap: server tracks attempts per (project, branch) — after 2 failing audits, allow + flag for admin review.
+
+### 5.1 LLM invocation backends
+
+Everything around the LLM call — routing, composition, packing, templates, parsing, verification logic, NCL assembly, ledger writes — is deterministic code and backend-independent. Only inference is pluggable (`auditors/base.py`):
+
+| Backend | Mechanism | Economics | Permitted corpus |
+|---|---|---|---|
+| `api` (server-side) | Anthropic API (provider-swappable, FR-9.4); prompt-cached rule slices; measured budgets; central cost accounting | At Dawn pays per token (<$1/audit) | **Required for the At Dawn corpus** — rule slices never leave At Dawn infra; only the NCL does |
+| `cli` (client-side) | Drives the customer's installed coding-agent CLI headlessly (`claude -p` JSON output, `codex exec`, `gemini`), one process per auditor in parallel; structured-output parse + one retry; verification is a second call | Rides the customer's existing CLI subscription — zero marginal token cost (the Agent Teams economic model) | **Client corpus only** — a CLI call materializes the prompt (rule slices) in client-side transcripts/logs, so it is architecturally barred for the At Dawn corpus |
+
+The corpus-ownership axis that decides intake and visibility (product-overview §8) therefore also decides inference placement. The deterministic layer uses neither backend and runs anywhere free.
+
+`cli`-backend engineering notes: (a) CLI cold-start stretches audit latency — measure against the 30s p95 target at gate cadence; (b) attention budgets become per *(backend, model)* and sweeps run through the same abstraction; (c) routing and golden harnesses must also run against `cli`; (d) client-side runs post NCLs and activation logs back to the ledger (or store locally in container mode); (e) programmatic CLI driving inherits Agent Teams' established posture.
 
 **Caching design:** auditor contexts must be byte-stable across retry iterations — packing is deterministic for a given (rule-set version, diff domains), and the standards slice is placed before the diff with a cache breakpoint after the slice, so iteration 2 reuses the cached rules prefix (cost model in `competitive-advantages.md` §3 depends on this).
 

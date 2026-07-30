@@ -87,8 +87,9 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-6.1 | Six auditor templates (Architecture, Secrets, Database, Language, Infrastructure, Testing): shared scaffolding + injected routed context + domain instructions extracted from anti-pattern sections | **NEXT** |
 | FR-6.2 | Parallel invocation via Anthropic API; model configurable per deployment (default Sonnet-tier; Opus for premium engagements — budgets measured per model either way) | **NEXT** |
 | FR-6.3 | **Verification pass**: each candidate finding adversarially checked (distinct verifier prompt: "attempt to refute against actual code behavior") before entering the NCL; unverified findings dropped or downgraded | **NEXT** |
-| FR-6.4 | `audit_code` combines deterministic + verified LLM findings into one NCL; iteration tracking, cap at 2 | **NEXT** |
+| FR-6.4 | `audit_code` combines deterministic + verified LLM findings into one NCL (Non-Compliance List — the structured violation report, the only artifact returned to clients); iteration tracking, cap at 2 | **NEXT** |
 | FR-6.5 | Auditor prompt refinement loop from measured FP/FN rates | **LATER** (needs FR-8 data) |
+| FR-6.6 | Pluggable inference backend: `api` (server-side, provider-swappable — required for the At Dawn corpus) and `cli` (drives the customer's installed coding-agent CLI headlessly on their subscription — client-corpus engagements only; the Agent Teams economic model). See design-plan §5.1 | `api`: **NEXT** · `cli`: **LATER** |
 
 ### FR-7 IP protection
 
