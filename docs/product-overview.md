@@ -1,8 +1,8 @@
 # Plumbline — Technical Product Overview & Integration Guide
 
 **Audience:** Developers and coding agents integrating a repository, toolchain, or CI pipeline with the Plumbline.
-**Date:** 2026-07-30 · Contracts here track `design-plan.md`; feature availability tracks the `functional-spec.md` roadmap (M1/M2 = available first; items marked *(M3+)* or *(later)* are not yet live).
-**Internal design docs:** `plumbline-plan.md` (strategy) · `design-plan.md` (architecture) · `routing-algorithms.md` (routing internals — not required reading for integrators).
+**Date:** 2026-07-31 · Contracts here track `design-plan.md`; feature availability tracks the `functional-spec.md` roadmap (M1/M2 = available first; items marked *(M3+)* or *(later)* are not yet live).
+**Internal design docs:** `plumbline-plan.md` (strategy) · `design-plan.md` (architecture) · `routing-algorithms/` (routing internals, corpus conversion methodology and corpus measurement — not required reading for integrators).
 
 ---
 
@@ -14,7 +14,7 @@ A hosted service that enforces a full engineering-standards corpus on code befor
 
 - **Deterministic checks** — AST/regex analysis for mechanically-verifiable rules (missing tenant filters, banned syntax, hardcoded secrets). Fast, free, unambiguous.
 - **LLM auditor agents** *(M3+)* — domain specialists (Architecture, Secrets, Database, Language, Infrastructure, Testing), each loaded with only the slice of the standards relevant to your diff, with an adversarial verification pass before anything is reported.
-- **A feedback loop** — every finding is logged and tunes the system over time.
+- **A ledger** — every finding, and every rule that was in context when it ran, is recorded from the first audit. The record is yours. *(Using it to tune the system: later — `functional-spec.md` M5.)*
 
 **The one rule integrators must internalize:** you receive *violations and fix guidance*, never the standards themselves. The corpus lives only on At Dawn infrastructure. Responses are stripped through an allowlist serializer; there is no verbose mode, no rule-text endpoint, and asking an auditor to reveal rules returns nothing. Design your integration around consuming **deviation report** objects — that is the entire client-facing currency of this system.
 
@@ -290,7 +290,7 @@ sequenceDiagram
 
 Two positioning facts follow. First, Agent Teams integrates exclusively through the public contracts in this document — it is the *first customer and reference integration*, not a privileged sibling (design decision 6.9 in `design-plan.md`). Second, and consequently, **Plumbline is a standalone service by design**: any organization's agents, hooks, or CI can integrate exactly as Agent Teams does, with or without the construction layer. Nothing in this section is Agent-Teams-only mechanics; it is the worked example of the generic integration recipes in §5.
 
-Agent Teams' current standards mechanism is **standards enforcement v1**: a `.standards` symlink to a standards repo, `agent-team-map.yaml` mapping documents to roles, roles reading mapped files in full, and gates carrying a blocking "Standards conformance" rubric row judged by the gate LLM reading the same documents. Plumbline is **v2** — the evolution of that mechanism, replacing whole-document reading and LLM-judged conformance with deterministic checks, routed auditor contexts, adversarial verification, and a measured feedback loop. v1 is not a competing mode to preserve; it is the seam the retrofit replaces.
+Agent Teams' current standards mechanism is **standards enforcement v1**: a `.standards` symlink to a standards repo, `agent-team-map.yaml` mapping documents to roles, roles reading mapped files in full, and gates carrying a blocking "Standards conformance" rubric row judged by the gate LLM reading the same documents. Plumbline is **v2** — the evolution of that mechanism, replacing whole-document reading and LLM-judged conformance with deterministic checks, routed auditor contexts, adversarial verification, and a ledger that makes catch rate measurable. v1 is not a competing mode to preserve; it is the seam the retrofit replaces.
 
 ### Retrofit map (v1 seam → v2 call)
 
@@ -320,6 +320,12 @@ Two per-client choices follow, both made at purchase rather than by architecture
 ### Retrofit sequencing (tracked as FR-12 in `functional-spec.md`)
 
 The retrofit lands with the Plumbline milestones: builder commit hook + deterministic gate backing at M2; `audit_code`-backed rubric rows and slim manifests at M3; symlink/`adopt.sh` retirement completes when the consuming engagement's corpus is onboarded.
+
+**Backward compatibility is required throughout (decision 2026-07-31).** `.standards`, `adopt.sh` and `standards-map resolve` keep working unchanged until a given repo *and its developers* have migrated. Migration is per-repo and per-developer, never a flag day. A repo becomes eligible only once v2's findings for a domain are demonstrably a **superset** of what the v1 prose-reading path catches — measured on the golden suite, not asserted.
+
+Running both in parallel is deliberate rather than merely cautious: while v1 and v2 are live together, every audit is a free A/B on the same commit, and that comparison is permanently unavailable after withdrawal. The compatibility window is an asset, not just a safety margin.
+
+> **Supersedes `plumbline-plan.md` Phase 1, step 3**, which removes the `.standards/` symlink from all product repos up front and retires `adopt.sh` — while LLM auditors do not arrive until Phase 3. That sequencing opens a coverage trough in which the standards are gone from the agent's context but only golden rules and ~15 deterministic checks enforce anything. Withdrawal trails enforcement, per-domain and per-repo; it never leads it.
 
 ## 9. Troubleshooting quick table
 

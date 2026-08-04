@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 64" width="72" height="64" role="img" aria-label="Plumbline">
+  <title>Plumbline</title>
+  <defs>
+    <linearGradient id="plBeamBob" x1="26" y1="30.1" x2="26" y2="58.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7941E"/>
+      <stop offset="1" stop-color="#E14A22"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#1A2B6D" stroke-width="2">
+    <path d="M6 10H59.5"/>
+    <circle cx="63" cy="10" r="3.25"/>
+    <path d="M26 10V26.5"/>
+  </g>
+  <circle cx="26" cy="10" r="2.6" fill="#1A2B6D"/>
+  <rect x="21.5" y="26.5" width="9" height="3.6" rx="0.8" fill="#1A2B6D"/>
+  <path d="M26 30.1 33.5 41.9 26 58.5 18.5 41.9Z" fill="url(#plBeamBob)"/>
+</svg>

@@ -1,0 +1,462 @@
+<title>Plumbline — From Your Documents to Enforceable Standards</title>
+<style>
+  :root {
+    --orange-hi: #F7941E;
+    --orange-lo: #E14A22;
+    --orange:    #F05E05;
+    --navy:      #1A2B6D;
+    --paper:     #F7F4EF;
+
+    --bg:        #F7F4EF;
+    --surface:   #FFFFFF;
+    --sunken:    #EFEAE2;
+    --fg:        #141E36;
+    --fg-mute:   #5C6478;
+    --fg-faint:  #8A90A2;
+    --rule:      rgba(26, 43, 109, .14);
+    --rule-firm: rgba(26, 43, 109, .3);
+    --structure: #1A2B6D;
+    --chip-bg:   rgba(26, 43, 109, .07);
+    --crit-fg:   #C1441C;
+
+    --sans: "Avenir Next", Avenir, Futura, "Century Gothic", "Trebuchet MS", sans-serif;
+    --serif: Charter, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0E1524; --surface: #151E32; --sunken: #0A1120;
+      --fg: #E9E7E2; --fg-mute: #99A3BA; --fg-faint: #6B7690;
+      --rule: rgba(233,231,226,.12); --rule-firm: rgba(233,231,226,.28);
+      --structure: #F7F4EF; --chip-bg: rgba(233,231,226,.08); --crit-fg: #F7941E;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E1524; --surface: #151E32; --sunken: #0A1120;
+    --fg: #E9E7E2; --fg-mute: #99A3BA; --fg-faint: #6B7690;
+    --rule: rgba(233,231,226,.12); --rule-firm: rgba(233,231,226,.28);
+    --structure: #F7F4EF; --chip-bg: rgba(233,231,226,.08); --crit-fg: #F7941E;
+  }
+  :root[data-theme="light"] {
+    --bg: #F7F4EF; --surface: #FFFFFF; --sunken: #EFEAE2;
+    --fg: #141E36; --fg-mute: #5C6478; --fg-faint: #8A90A2;
+    --rule: rgba(26,43,109,.14); --rule-firm: rgba(26,43,109,.3);
+    --structure: #1A2B6D; --chip-bg: rgba(26,43,109,.07); --crit-fg: #C1441C;
+  }
+
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: var(--serif); font-size: 17px; line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet { max-width: 1080px; margin: 0 auto; padding: 0 34px 100px; }
+
+  h1, h2, h3, h4 { font-family: var(--sans); font-weight: 600; margin: 0; text-wrap: balance; }
+  h1 { font-size: 40px; line-height: 1.14; letter-spacing: -.012em; }
+  h2 { font-size: 14px; letter-spacing: .05em; }
+  h3 { font-size: 23px; letter-spacing: -.005em; }
+  h4 { font-size: 15px; letter-spacing: .01em; }
+  p { margin: 0; }
+  .lede { font-size: 19.5px; line-height: 1.58; color: var(--fg-mute); max-width: 58ch; }
+  .prose { color: var(--fg-mute); max-width: 64ch; }
+  .prose strong { color: var(--fg); font-weight: 600; }
+  .label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--fg-faint); }
+
+  /* ---------- masthead ---------- */
+  .masthead {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 24px; flex-wrap: wrap;
+    padding: 40px 0 16px; border-bottom: 1px solid var(--rule-firm);
+  }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand svg { height: 38px; width: auto; }
+  .brand-name { font-family: var(--sans); font-size: 15px; font-weight: 600; letter-spacing: .26em; color: var(--fg); }
+  .brand-sub { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; color: var(--fg-faint); }
+
+  .intro { padding: 72px 0 20px; display: flex; flex-direction: column; gap: 22px; }
+
+  /* ---------- hero transformation ---------- */
+  .transform {
+    display: grid; grid-template-columns: 1fr 92px 1fr;
+    gap: 0; align-items: center;
+    padding: 34px 0 84px;
+  }
+  .side-head { display: flex; flex-direction: column; gap: 5px; padding-bottom: 20px; }
+  .side-head .t { font-family: var(--sans); font-size: 15px; font-weight: 600; }
+  .side-head .s { font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; color: var(--fg-faint); }
+
+  .sources { display: flex; flex-direction: column; gap: 9px; }
+  .src {
+    background: var(--sunken); border: 1px solid var(--rule);
+    padding: 11px 15px; display: flex; justify-content: space-between;
+    align-items: baseline; gap: 14px;
+    font-family: var(--sans); font-size: 14px; color: var(--fg-mute);
+  }
+  .src .auth { font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-faint); white-space: nowrap; }
+  .src:nth-child(2) { transform: rotate(-.9deg) translateX(4px); }
+  .src:nth-child(3) { transform: rotate(.7deg) translateX(-6px); }
+  .src:nth-child(4) { transform: rotate(-.4deg) translateX(9px); }
+  .src:nth-child(5) { transform: rotate(1.1deg) translateX(-3px); }
+  .src:nth-child(6) { transform: rotate(-1.2deg) translateX(6px); }
+  .src:nth-child(7) { transform: rotate(.5deg) translateX(-8px); }
+  .src:nth-child(8) { transform: rotate(-.7deg) translateX(2px); }
+
+  .axis { display: flex; flex-direction: column; align-items: center; align-self: stretch; padding: 10px 0 4px; }
+  .axis-ring { width: 9px; height: 9px; border: 2px solid var(--structure); border-radius: 50%; opacity: .4; flex: none; }
+  .axis-line { flex: 1 1 auto; width: 2px; min-height: 40px; background: var(--structure); opacity: .34; }
+  .axis-bob { flex: none; }
+  .axis-bob svg { display: block; width: 22px; height: auto; }
+
+  .rules { display: flex; flex-direction: column; gap: 9px; }
+  .rulerec {
+    background: var(--surface); border: 1px solid var(--rule);
+    border-left: 2px solid var(--orange);
+    padding: 10px 15px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .rulerec .id { font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; color: var(--fg); }
+  .rulerec .txt { font-family: var(--sans); font-size: 13px; color: var(--fg-mute); line-height: 1.4; }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; padding-top: 3px; }
+  .chip {
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: .07em;
+    text-transform: uppercase; padding: 2px 7px;
+    background: var(--chip-bg); color: var(--fg-mute);
+  }
+  .chip.crit { background: rgba(225, 74, 34, .13); color: var(--crit-fg); }
+
+  /* ---------- section scaffolding ---------- */
+  .section { padding: 68px 0 0; }
+  .section-head { display: flex; align-items: baseline; gap: 16px; padding-bottom: 30px; }
+  .section-head::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+
+  /* ---------- spine of movements ---------- */
+  .spine { position: relative; padding-left: 64px; }
+  .spine::before {
+    content: ""; position: absolute; left: 16px; top: 6px; bottom: 76px;
+    width: 2px; background: var(--structure); opacity: .34;
+  }
+  .spine-bob { position: absolute; left: 5px; bottom: 6px; width: 24px; }
+  .spine-bob svg { display: block; width: 24px; height: auto; }
+
+  .movement { position: relative; padding-bottom: 52px; }
+  .movement::before {
+    content: ""; position: absolute; left: -55px; top: 5px;
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid var(--structure); background: var(--bg);
+  }
+  .movement-head { display: flex; flex-direction: column; gap: 7px; padding-bottom: 14px; }
+  .stages { font-family: var(--mono); font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--orange); }
+  .movement-grid { display: grid; grid-template-columns: 1fr 300px; gap: 34px; align-items: start; padding-top: 6px; }
+  .aside {
+    background: var(--surface); border: 1px solid var(--rule);
+    padding: 17px 19px; display: flex; flex-direction: column; gap: 13px;
+  }
+  .aside-item { display: flex; flex-direction: column; gap: 3px; }
+  .aside-item .k { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-faint); }
+  .aside-item .v { font-family: var(--sans); font-size: 13.5px; color: var(--fg); line-height: 1.44; }
+  .aside-item.gate .k { color: var(--orange); }
+
+  .pull {
+    margin-top: 14px; padding-left: 18px; border-left: 2px solid var(--orange);
+    font-size: 17px; line-height: 1.54; color: var(--fg); max-width: 54ch;
+  }
+
+  /* ---------- decidability ladder ---------- */
+  .ladder { display: flex; flex-direction: column; gap: 8px; }
+  .rung {
+    display: grid; grid-template-columns: 132px 1fr 152px; gap: 22px;
+    align-items: center; padding: 16px 20px;
+    background: var(--surface); border: 1px solid var(--rule);
+  }
+  .rung .tag { font-family: var(--mono); font-size: 12px; letter-spacing: .04em; color: var(--fg); }
+  .rung .desc { font-family: var(--sans); font-size: 14px; color: var(--fg-mute); line-height: 1.45; }
+  .rung .cost { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-faint); text-align: right; }
+  .rung.mech { border-left: 3px solid var(--orange); }
+  .rung.judge { border-left: 3px solid var(--structure); }
+  .ladder-split {
+    display: flex; align-items: center; gap: 16px;
+    padding: 6px 0; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--fg-faint);
+  }
+  .ladder-split::before, .ladder-split::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+
+  /* ---------- outputs ---------- */
+  .outputs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .out {
+    background: var(--surface); border: 1px solid var(--rule);
+    padding: 20px 22px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .out h4 { color: var(--fg); }
+  .out p { font-size: 14.5px; color: var(--fg-mute); line-height: 1.5; font-family: var(--sans); }
+
+  /* ---------- principle ---------- */
+  .principle {
+    background: var(--surface); border: 1px solid var(--rule);
+    border-left: 3px solid var(--orange);
+    padding: 30px 34px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .principle .big {
+    font-family: var(--sans); font-size: 25px; font-weight: 600;
+    letter-spacing: -.006em; color: var(--fg);
+  }
+
+  .foot {
+    margin-top: 58px; padding-top: 22px; border-top: 1px solid var(--rule);
+    display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; color: var(--fg-faint);
+  }
+
+  @media (max-width: 900px) {
+    .sheet { padding: 0 20px 76px; }
+    h1 { font-size: 31px; }
+    .transform { grid-template-columns: 1fr; gap: 34px; padding-bottom: 56px; }
+    .axis { display: none; }
+    .movement-grid { grid-template-columns: 1fr; gap: 20px; }
+    .rung { grid-template-columns: 1fr; gap: 7px; }
+    .rung .cost { text-align: left; }
+    .outputs { grid-template-columns: 1fr; }
+    .spine { padding-left: 42px; }
+    .spine::before { left: 8px; }
+    .movement::before { left: -41px; }
+    .spine-bob { left: -3px; }
+  }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="cpBob" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7941E"/>
+      <stop offset="1" stop-color="#E14A22"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="brand">
+      <svg viewBox="0 0 32 64" role="img" aria-label="Plumbline">
+        <g fill="none" stroke="currentColor" stroke-width="2" style="stroke: var(--structure)">
+          <circle cx="16" cy="8" r="3.25"/><path d="M16 11.25V25.5"/>
+        </g>
+        <rect x="11.5" y="25.5" width="9" height="3.6" rx=".8" style="fill: var(--structure)"/>
+        <path d="M16 29.1 23.5 41.2 16 59.5 8.5 41.2Z" fill="url(#cpBob)"/>
+      </svg>
+      <div>
+        <div class="brand-name">PLUMBLINE</div>
+        <div class="brand-sub">At Dawn Technologies</div>
+      </div>
+    </div>
+    <div class="label">Standards Conversion — How the engagement works</div>
+  </header>
+
+  <section class="intro">
+    <h1>Your standards already exist.<br>They're just not enforceable yet.</h1>
+    <p class="lede">Every engineering organization has standards. They live in a handbook nobody's opened since the reorg, in four years of pull-request comments, and in the heads of the three people everyone asks. Plumbline turns that into a rule corpus a machine can measure every commit against — without anyone rewriting their standards from scratch.</p>
+  </section>
+
+  <section class="transform">
+    <div>
+      <div class="side-head">
+        <span class="t">What you hand us</span>
+        <span class="s">Whatever you have — including what you don't call standards</span>
+      </div>
+      <div class="sources">
+        <div class="src"><span>Engineering handbook</span><span class="auth">Stale</span></div>
+        <div class="src"><span>Architecture decision records</span><span class="auth">Canonical</span></div>
+        <div class="src"><span>#eng-standards, four years deep</span><span class="auth">Advisory</span></div>
+        <div class="src"><span>Pull-request review comments</span><span class="auth">Actually enforced</span></div>
+        <div class="src"><span>Linter and CI configuration</span><span class="auth">Already mechanical</span></div>
+        <div class="src"><span>Onboarding deck</span><span class="auth">Aspirational</span></div>
+        <div class="src"><span>In your senior engineers' heads</span><span class="auth">Undocumented</span></div>
+      </div>
+    </div>
+
+    <div class="axis" aria-hidden="true">
+      <span class="axis-ring"></span>
+      <span class="axis-line"></span>
+      <span class="axis-bob">
+        <svg viewBox="0 0 32 40"><rect x="11.5" y="1.5" width="9" height="3.6" rx=".8" style="fill: var(--structure)"/><path d="M16 5.1 23.5 17.2 16 35.5 8.5 17.2Z" fill="url(#cpBob)"/></svg>
+      </span>
+    </div>
+
+    <div>
+      <div class="side-head">
+        <span class="t">What you get back</span>
+        <span class="s">Atomic rules — decidable, routed, enforcement-tagged</span>
+      </div>
+      <div class="rules">
+        <div class="rulerec">
+          <span class="id">SEC-SECRET-003</span>
+          <span class="txt">No credential material in source or configuration files</span>
+          <div class="chips"><span class="chip">Tier 1</span><span class="chip crit">Critical</span><span class="chip">Deterministic</span></div>
+        </div>
+        <div class="rulerec">
+          <span class="id">DB-TENANT-001</span>
+          <span class="txt">Every query on a tenant-scoped table must filter by client_id</span>
+          <div class="chips"><span class="chip">Tier 2</span><span class="chip crit">Critical</span><span class="chip">Hybrid</span></div>
+        </div>
+        <div class="rulerec">
+          <span class="id">API-VERSION-002</span>
+          <span class="txt">Public endpoints are published under an explicit version prefix</span>
+          <div class="chips"><span class="chip">Tier 1</span><span class="chip">High</span><span class="chip">Deterministic</span></div>
+        </div>
+        <div class="rulerec">
+          <span class="id">ARCH-LAYER-007</span>
+          <span class="txt">Persistence concerns do not cross into the service layer</span>
+          <div class="chips"><span class="chip">Tier 1</span><span class="chip">High</span><span class="chip">Judgment</span></div>
+        </div>
+        <div class="rulerec">
+          <span class="id">STYLE-NAMING-041</span>
+          <span class="txt">Serialized field names use the project's declared casing</span>
+          <div class="chips"><span class="chip">Tier 3</span><span class="chip">Low</span><span class="chip">Toolchain</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>The engagement</h2><span class="label">Nine stages · four movements</span></div>
+
+    <div class="spine">
+
+      <article class="movement">
+        <div class="movement-head">
+          <span class="stages">Stage 0</span>
+          <h3>Establish what is actually in force</h3>
+        </div>
+        <div class="movement-grid">
+          <div>
+            <p class="prose">We catalogue every source of standards you have and assign each one an authority level — canonical, advisory, stale, or contradicted. The two richest sources are usually the ones nobody thinks to send us: your pull-request review history, which is what your team <em>actually</em> enforces, and interviews with your senior engineers, which is where the rest of it lives.</p>
+            <p class="pull">Where your written standards and your review history disagree, that's a finding we bring to you — not a judgment we make for you.</p>
+          </div>
+          <div class="aside">
+            <div class="aside-item gate"><span class="k">Your decision</span><span class="v">Which sources are in force. Aspirational documents get marked as such.</span></div>
+            <div class="aside-item"><span class="k">You receive</span><span class="v">Source manifest with authority levels and named owners</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="movement">
+        <div class="movement-head">
+          <span class="stages">Stages 1–3</span>
+          <h3>Break prose into decidable rules</h3>
+        </div>
+        <div class="movement-grid">
+          <div>
+            <p class="prose">Paragraphs become atoms: one subject, one verifiable predicate each. Every atom keeps a reference back to the sentence it came from. Restatements across documents collapse into a single rule with multiple citations. Each atom is then given a severity, a tier, and an owning domain — which is what lets the system route the right handful of rules to the right review, instead of loading all of them and hoping.</p>
+            <p class="pull">Contradictions are surfaced, never resolved silently. Most organizations discover here that their standards disagree with themselves.</p>
+          </div>
+          <div class="aside">
+            <div class="aside-item gate"><span class="k">Your decision</span><span class="v">Adjudicating the conflict register — which of the two competing rules is the real one</span></div>
+            <div class="aside-item"><span class="k">The test each rule must pass</span><span class="v">"What would violating this look like?" If nobody can answer, it isn't a standard yet.</span></div>
+            <div class="aside-item"><span class="k">You receive</span><span class="v">Conflict register · atomized rule set, tiered and assigned</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="movement">
+        <div class="movement-head">
+          <span class="stages">Stages 4–5</span>
+          <h3>Decide how each rule gets enforced</h3>
+        </div>
+        <div class="movement-grid">
+          <div>
+            <p class="prose">Every rule is walked down a ladder to find the cheapest mechanism that can actually decide it. Anything a linter already covers is handed to your linter. Anything a function can settle without judgment becomes a mechanical check with a matching pair of code examples — one that violates, one that complies. Only what genuinely requires reading intent is left to a reviewing model.</p>
+            <p class="pull">The share of your corpus that ends up machine-enforced is measured and reported. It is the number the engagement is judged on.</p>
+          </div>
+          <div class="aside">
+            <div class="aside-item"><span class="k">You receive</span><span class="v">Enforcement tag per rule · mechanical check specifications · violating/compliant example pairs · generated linter configuration</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="movement">
+        <div class="movement-head">
+          <span class="stages">Stages 6–8</span>
+          <h3>Sign off, calibrate, and install governance</h3>
+        </div>
+        <div class="movement-grid">
+          <div>
+            <p class="prose">Everything compiles into a single index, accompanied by a coverage report: every section of every in-force source maps to at least one rule, or is explicitly marked as non-normative. Then the corpus meets the machine — checks are validated against their examples, review capacity is measured rather than assumed, and we record a baseline on your own repositories so the before-and-after has a number in it. Finally we install the change process: who may alter a severity, who adjudicates a conflict, and how often the corpus is revisited.</p>
+            <p class="pull">The index is the enforcement contract. You sign off on what gets enforced, at what severity, by what mechanism — before anything is switched on.</p>
+          </div>
+          <div class="aside">
+            <div class="aside-item gate"><span class="k">Your decision</span><span class="v">Index sign-off, including how much of the corpus is visible to which audiences</span></div>
+            <div class="aside-item"><span class="k">You receive</span><span class="v">Signed index · coverage report · measured baseline · governance process with named roles</span></div>
+          </div>
+        </div>
+      </article>
+
+      <div class="spine-bob" aria-hidden="true">
+        <svg viewBox="0 0 32 40">
+          <rect x="11.5" y="1.5" width="9" height="3.6" rx=".8" style="fill: var(--structure)"/>
+          <path d="M16 5.1 23.5 17.2 16 35.5 8.5 17.2Z" fill="url(#cpBob)"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>The decidability ladder</h2><span class="label">Cheapest mechanism that can settle the question</span></div>
+    <div class="ladder">
+      <div class="rung mech">
+        <span class="tag">Toolchain</span>
+        <span class="desc">A public linter rule already covers it. We generate the configuration; Plumbline never runs it.</span>
+        <span class="cost">Free · instant</span>
+      </div>
+      <div class="rung mech">
+        <span class="tag">Deterministic</span>
+        <span class="desc">A function of your source code returns pass or fail with no ambiguity. Shipped with the example pair that proves it works.</span>
+        <span class="cost">Milliseconds · no model</span>
+      </div>
+      <div class="ladder-split">Below this line, judgment is required — and only here does a model get involved</div>
+      <div class="rung judge">
+        <span class="tag">Hybrid</span>
+        <span class="desc">A mechanical filter narrows the field, then a reviewer settles what's left over.</span>
+        <span class="cost">Reduced model cost</span>
+      </div>
+      <div class="rung judge">
+        <span class="tag">Judgment</span>
+        <span class="desc">Requires reading intent across files — architectural fit, layering, whether the abstraction earns its keep.</span>
+        <span class="cost">Specialist review</span>
+      </div>
+    </div>
+    <p class="prose" style="padding-top:22px;">Rules move <em>up</em> this ladder over time. As evidence accumulates about how a rule is really violated, checks that once needed judgment get promoted to mechanical — so enforcement gets cheaper and more consistent the longer the corpus is in service.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>What you own at the end</h2></div>
+    <div class="outputs">
+      <div class="out">
+        <h4>The corpus is yours</h4>
+        <p>Whether we formalized standards you already had or authored them with you, the resulting corpus belongs to your organization. How much of it is visible to contractors, vendors, or individual teams is a setting you control.</p>
+      </div>
+      <div class="out">
+        <h4>An enforcement contract</h4>
+        <p>A signed index recording every rule, its severity, and the mechanism that enforces it. Nothing is enforced that you did not agree to enforce.</p>
+      </div>
+      <div class="out">
+        <h4>A measured starting point</h4>
+        <p>A baseline taken on your own repositories, so the effect of the programme is reported against a real number rather than an impression.</p>
+      </div>
+      <div class="out">
+        <h4>A process that survives us</h4>
+        <p>Named roles, a revision cadence, and a review ritual. Without this a corpus is a snapshot that starts going stale the day it's signed.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>How we work</h2></div>
+    <div class="principle">
+      <p class="big">The agent drafts. The consultant decides.</p>
+      <p class="prose" style="max-width:66ch;">Language models do the extraction, the deduplication, and the first drafting pass — which is what makes converting a corpus of this size affordable at all. Every output is then checked deterministically and adjudicated by a person. No model decides what one of your standards means, and no model assigns a critical severity. That judgment stays with your engineers and ours.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>At Dawn Technologies · Plumbline</span>
+    <span>Standards conversion methodology · v0</span>
+  </footer>
+
+</div>

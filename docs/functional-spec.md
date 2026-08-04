@@ -1,7 +1,7 @@
 # Plumbline — Functional Specification & Roadmap
 
 **Date:** 2026-07-30
-**Companion docs:** `plumbline-plan.md` (strategy), `routing-algorithms.md` (routing algorithms), `design-plan.md` (technical design), `competitive-advantages.md` (market positioning)
+**Companion docs:** `plumbline-plan.md` (strategy), `routing-algorithms/routing-algorithms.md` (routing algorithms), `design-plan.md` (technical design), `competitive-advantages.md` (market positioning)
 
 This document is the requirements source of truth and implementation sequencer. Each functional requirement (FR) carries a priority:
 
@@ -72,12 +72,12 @@ This document is the requirements source of truth and implementation sequencer. 
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-5.1 | `standards_index.json` v1: atomic rule records with tier, domain, technologies, severity, `enforcement` flag, activation patterns | **NOW** (schema from day one, even before auditors exist) |
+| FR-5.1 | `standards_index.json` v1: atomic rule records with tier, domain, technologies, severity, `enforcement` flag, activation patterns, `context_scope`, `audit_scope` + triggers | **NOW** (schema from day one, even before auditors exist) |
 | FR-5.2 | Project technology manifests per product repo | **NOW** |
 | FR-5.3 | Stage-1 activation: deterministic path→domain mapping | **NEXT** |
 | FR-5.4 | Tiered composition (T1+T2+T3, graceful missing tiers) | **NEXT** |
-| FR-5.5 | Budget-aware packing: severity × violation-rate × applicability scoring, packed to measured per-model budget, primacy-ordered (critical first) | **NEXT** (cold-start scoring = severity only) |
-| FR-5.6 | Attention budget measurement protocol per model; stored config; re-run on model upgrade | **NEXT** |
+| FR-5.5 | Budget-aware packing: severity × violation-rate × applicability scoring, packed to a per-model cap, primacy-ordered (critical first) | **NEXT** (cold-start scoring = severity only; cap is a provisional author-set constant until FR-5.6) |
+| FR-5.6 | Attention budget measurement protocol per model; stored config; re-run on model upgrade | **LATER** (deferred — packing ships against a conservative provisional constant; the measured value replaces it without redesign, since the packer already treats the cap as opaque config) |
 | FR-5.7 | Stage-2 content scout (small model flags additional domains + summarizes hunks) | **NEXT** (adopt only if routing harness shows recall gain) |
 | FR-5.8 | Rule-level embedding retrieval (violation-exemplar vectors, metadata pre-filter, per-hunk kNN) | **LATER** |
 | FR-5.9 | Per-domain applicability classifiers (shared across clients; frozen for isolated deployments) | **LATER** (needs FR-8 data) |
@@ -87,19 +87,22 @@ This document is the requirements source of truth and implementation sequencer. 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-6.1 | Six auditor templates (Architecture, Secrets, Database, Language, Infrastructure, Testing): shared scaffolding + injected routed context + domain instructions extracted from anti-pattern sections | **NEXT** |
-| FR-6.2 | Parallel invocation via Anthropic API; model configurable per deployment (default Sonnet-tier; Opus for premium engagements — budgets measured per model either way) | **NEXT** |
+| FR-6.2 | Parallel invocation via Anthropic API; model configurable per deployment (default Sonnet-tier; Opus for premium engagements — a per-model packing cap is configured either way) | **NEXT** |
 | FR-6.3 | **Verification pass**: each candidate finding adversarially checked (distinct verifier prompt: "attempt to refute against actual code behavior") before entering the deviation report; unverified findings dropped or downgraded | **NEXT** |
 | FR-6.4 | `audit_code` combines deterministic + verified LLM findings into one deviation report (the structured violation list — the only artifact returned to clients); iteration tracking, cap at 2 | **NEXT** |
 | FR-6.5 | Auditor prompt refinement loop from measured FP/FN rates | **LATER** (needs FR-8 data) |
 | FR-6.6 | Pluggable inference backend, chosen at client purchase: `api` (server-side, provider-swappable; At Dawn-billed or client's own API key) or `session` (audit executes inside the client's own agent session on their CLI subscription — Agent Teams gate pattern; engine serves composed context and validates submitted findings via MCP). Headless CLI driving (`claude -p` etc.) is prohibited as a service backend. See design-plan §5.1 | `api`: **NEXT** · `session`: **LATER** |
+| FR-6.7 | Code-context ladder for auditor prompts: hunk → enclosing scope → whole file → bidirectional symbol neighborhood (definitions **and** call sites) → precomputed repo facts; rung = max `context_scope` over packed rules; compliant exemplars injected for pattern consistency; assembly deterministic and cache-stable, never agentic exploration (design-plan §5.3) | C2–C3: **NEXT** (with FR-6.1) · C4–C5: **LATER** (adoption-gated on golden-suite gain) |
+| FR-6.8 | Audit scope & triggers: every rule tagged `diff`/`repo`/`temporal` (design-plan §5.4); gate enforcement always retains the strongest diff-time projection (incl. incremental guards, e.g. no-new-clones); repo/temporal rules additionally run on a **sweep trigger** (merge-to-main or scheduled, via check pack/CI or server-side), findings entering the same ledger with `trigger=sweep`; changeset-granularity rules (spec/test-plan sync) warn at commit, block at merge | schema tags: **NOW** (with FR-5.1) · merge gate + sweep runner: **LATER** |
 
 ### FR-7 IP protection
 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-7.1 | Standards repo cloned only server-side (git submodule of Plumbline repo) | **NOW** |
-| FR-7.2 | Response stripping invariant: no standards prose, document names, or rationale in any client-bound response; no verbose flag exists | **NOW** |
-| FR-7.3 | Fingerprint leak tests (distinctive phrase per document) run on every deployment | **NOW** |
+| FR-7.2 | **Server-side verbosity levels**, set per deployment — never a client request parameter. `terse` (rule_id, severity, file, line) · `standard` (+ description, fix) · `instructive` (+ compliant code example) · `full` (+ rule text, provenance, rationale). At Dawn internal deployments and all pre-production testing run at `full`; deployments serving a corpus the caller does not own are pinned at `instructive` or below. Level is a deployment config value, so no caller-supplied flag can raise it | **NOW** |
+| FR-7.2a | Each level is a distinct pydantic response model (allowlist per level, design-plan §6.3), so an over-disclosing level is a type error rather than a filter bug; the level in force is recorded on every audit row | **NOW** |
+| FR-7.3 | Fingerprint leak tests (distinctive phrase per document) run on every deployment, **parameterized per level** — levels at or below `instructive` must be fingerprint-clean; `full` is asserted unreachable in any deployment whose corpus the caller does not own | **NOW** |
 | FR-7.4 | Full unscreened audit logging server-side; admin-only REST endpoint (separate key) | **NOW** |
 | FR-7.5 | Adversarial prompt testing (writing agent attempts rule extraction) before each milestone gate | **NEXT** |
 
@@ -130,8 +133,8 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-10.2 | Index consistency tests (every rule resolves; every template references valid domains; every pattern maps to a registered domain) | **NOW** |
 | FR-10.3 | IP fingerprint integration tests | **NOW** |
 | FR-10.4 | **Routing eval harness**: fixture diffs → expected activated rule sets; recall/precision, budget, and primacy assertions in CI; regression gate for index/scoring/budget/promotion changes | **NEXT** (skeleton at M2) |
-| FR-10.5 | Auditor golden suite (2-of-3 catch threshold; run before template changes) | **NEXT** |
-| FR-10.6 | Budget sweep protocol automated as a runnable eval | **NEXT** |
+| FR-10.5 | Auditor golden suite (2-of-3 catch threshold; run before template changes) — **stratified by scenario class** (S1 diff-local, S2 wrong-layer, S3 cross-file, S4 repo-state, S5 absence, FP fixtures) with per-class thresholds; unserved classes present as known-fails; **first run establishes the measured v1 baseline** (today's read-in-full reviewer on the same fixtures) per `migration-path.md` step 0 | **NEXT** (v1 baseline: **NOW** — it needs no Plumbline infrastructure) |
+| FR-10.6 | Budget sweep protocol automated as a runnable eval | **LATER** (with FR-5.6) |
 | FR-10.7 | Monthly manual full-pipeline walkthrough (5 task types) | **NEXT** |
 
 ### FR-11 Client deployment modes (consulting product)
@@ -142,7 +145,7 @@ This document is the requirements source of truth and implementation sequencer. 
 | FR-11.2 | Author-for-client mode: At Dawn authors the client's corpus as the engagement, seeded from the At Dawn corpus/methodology; visibility (opaque vs legible) is a per-client governance choice | **LATER** |
 | FR-11.3 | Convert-and-enforce mode: client's existing standards converted into Plumbline rule records (agent-drafted, consultant-reviewed); opacity optionally protects client IP from their contractors | **LATER** |
 | FR-11.4 | Client-site deterministic-only container (signed, read-only) for code-can't-leave environments | **LATER** (design deferred per plan §7) |
-| FR-11.5 | Corpus formalization methodology executed as the engagement playbook — the nine-stage process in `standards-conversion-methodology.md` (inventory → atomization → classification → tiering → enforcement tagging → exemplars → index sign-off → calibration → governance), hardened per engagement with its tooling ledger | **LATER** (methodology documented now; tooling built with first engagements) |
+| FR-11.5 | Corpus formalization methodology executed as the engagement playbook — the nine-stage process in `routing-algorithms/standards-conversion-methodology.md` (inventory → atomization → classification → tiering → enforcement tagging → exemplars → index sign-off → calibration → governance), hardened per engagement with its tooling ledger | **LATER** (methodology documented now; tooling built with first engagements) |
 
 ### FR-12 Agent Teams retrofit (standards v1 → v2)
 
@@ -185,14 +188,14 @@ FR-3.1–3.3, FR-4.1–4.2, FR-5.1–5.2, FR-7.1–7.4, FR-8.1, FR-9.1–9.3, FR
 **Sequencing note:** the rule index schema (FR-5.1) and ledger (FR-8.1) land here — before any LLM auditor — because later phases consume their accumulated data.
 
 ### Milestone 3 — Auditors, verification, routing v1 (NEXT, ~2–4 weeks)
-FR-5.3–5.7, FR-6.1–6.4, FR-2.5, FR-7.5, FR-8.2, FR-9.4, FR-10.4–10.7, FR-12.2–12.5 (Agent Teams gates, manifests, symlink retirement, ledger unification)
-**Exit:** end-to-end commit → deterministic + routed auditors + verification → deviation report → fix loop, validated on 5 tasks; no leakage under adversarial testing; measured budgets in config.
+FR-5.3–5.5, FR-5.7, FR-6.1–6.4, FR-2.5, FR-7.5, FR-8.2, FR-9.4, FR-10.4–10.5, FR-10.7, FR-12.2–12.5 (Agent Teams gates, manifests, symlink retirement, ledger unification)
+**Exit:** end-to-end commit → deterministic + routed auditors + verification → deviation report → fix loop, validated on 5 tasks; no leakage under adversarial testing at the deployment's configured level; provisional packing cap in config.
 
 ### Milestone 4 — Rollout & measurement (LATER, ongoing)
 Prod deploy, DawnStep rollout, GOVERNANCE.md updates (plan Phase 4); metrics dashboards (plan Phase 5)
 
 ### Milestone 5 — Learning loop & advanced routing (LATER, data-gated)
-FR-1.4, FR-3.4, FR-5.8–5.9, FR-6.5, FR-8.3–8.4, FR-9.5 decision
+FR-1.4, FR-3.4, FR-5.6, FR-5.8–5.9, FR-6.5, FR-8.3–8.4, FR-9.5 decision, FR-10.6
 
 ### Milestone 6 — Client product (LATER, engagement-gated)
 FR-11.x, triggered by first external engagement
@@ -206,9 +209,9 @@ FR-11.x, triggered by first external engagement
 | Audit latency at commit | ≤ 30s p95 (deterministic-only ≤ 5s) |
 | Cost per audit | < $1 cold on Opus-tier; < $0.40 cached (see competitive-advantages.md §3) |
 | Auditor false-positive rate | < 5% per domain, measured |
-| Standards leakage | Zero prose in any client-bound response (fingerprint-tested per deploy) |
+| Standards leakage | Zero prose in any response from a deployment configured at or below `instructive` (fingerprint-tested per deploy, per level) |
 | Availability | Server down ⇒ commit gate fails open with warning; golden rules + formatters still function |
-| Attention budget | Per-auditor packed directive count ≤ measured budget for the configured model |
+| Attention budget | Per-auditor packed directive count ≤ the configured cap (provisional constant; measurement deferred to FR-5.6) |
 
 ---
 

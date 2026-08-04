@@ -16,17 +16,17 @@ This remains the strategy document. Since March, the market has validated the co
 | Document | Carries |
 |---|---|
 | `competitive-advantages.md` | Verified vendor landscape and pricing; the three moats (cost, corpus-routing, consulting counter-positioning); pitch Q&A |
-| `routing-algorithms.md` | Elaboration of the tiered composition into rule-level routing: index, retrieval, budget-aware packing, deterministic promotion, eval harness |
+| `routing-algorithms/routing-algorithms.md` | Elaboration of the tiered composition into rule-level routing: index, retrieval, budget-aware packing, deterministic promotion, eval harness |
 | `functional-spec.md` | Requirements with now/next/later roadmap — supersedes the phase work-lists here for implementation sequencing |
 | `design-plan.md` | Technical design: components, data models, interfaces, algorithms |
 
-Deltas against this plan's text: (1) the attention-budget citation in §1 is corrected to IFScale (arXiv 2507.11538) — the prior figure was a heuristic; (2) the auditor pipeline gains an adversarial **verification pass** between findings and the deviation report (industry-validated false-positive control this plan lacked); (3) attention budgets are **measured per model**, not assumed; (4) the deferred CI gate can alternatively parse managed Code Review check-run output if that product is adopted at the PR layer; (5) the consulting engagement model (standards-as-a-service / formalize-and-enforce) is now an explicit business advantage; (6) corpus size needs re-measurement (~150KB measured March 2026; estimated ~150K lines July 2026).
+Deltas against this plan's text: (1) the attention-budget citation in §1 is corrected to IFScale (arXiv 2507.11538) — the prior figure was a heuristic; (2) the auditor pipeline gains an adversarial **verification pass** between findings and the deviation report (industry-validated false-positive control this plan lacked); (3) attention budgets are **measured per model**, not assumed; (4) the deferred CI gate can alternatively parse managed Code Review check-run output if that product is adopted at the PR layer; (5) the consulting engagement model (standards-as-a-service / formalize-and-enforce) is now an explicit business advantage; (6) **standards withdrawal is deferred** — Phase 1 step 3 originally removed the `.standards/` symlink from all product repos and retired `adopt.sh` up front, while LLM auditors arrive only at Phase 3; withdrawal now trails enforcement, per-repo and per-developer, gated on golden-suite evidence (`product-overview.md` §8); (7) corpus size is now **measured** (2026-07-31): 37 files / 12,202 lines / ~432 KB, resolving to ~320 distinct enforceable rules — the earlier "~150K lines" was wrong by ~12× (`150` was *kilobytes* in March, transcribed as lines). Method, calibration, and the distinction between reading-load (~1,300 items) and atom count (~320 rules) in `routing-algorithms/corpus-measurement.md`.
 
 ---
 
 ## 1. Problem Statement
 
-At Dawn has a comprehensive engineering standards system — 25 markdown documents totaling ~150KB — covering Python, API design, database patterns, multi-tenant isolation, Terraform, testing, and more. These standards are loaded into AI coding agents' context at session start via an AGENTS.md router file.
+At Dawn has a comprehensive engineering standards system — **37 markdown documents totaling ~432 KB** (22 top-level standards plus checklists, product files and agent skills; measured 2026-07-31, up from 25 documents / ~150 KB in March 2026) — covering Python, API design, database patterns, multi-tenant isolation, Terraform, testing, and more. These standards are loaded into AI coding agents' context at session start via an AGENTS.md router file.
 
 ### What's failing
 
@@ -44,7 +44,7 @@ Agents frequently and unpredictably violate standards, even when the documents a
 
 Research findings (ICML 2025, ACL 2025, RuLES benchmark, HumanLayer analysis) identify the underlying mechanisms:
 
-- **Attention budget is finite — and it is attention, not the context window, that binds.** The IFScale benchmark (arXiv 2507.11538, July 2025; 20 frontier models) shows instruction-following degrades measurably as instruction density rises: the best reasoning models hold near-perfect adherence only up to a critical density, and even top models fall to ~68% accuracy at 500 simultaneous *simple* instructions — with a primacy bias toward earlier instructions. Real engineering directives (conditional, semantic, cross-file) are harder than benchmark keyword rules, so the practical reliable count is lower. At Dawn's standards contain 600+ individual rules (measured March 2026: 119 top-level rules, 547 bullet-point directives, 146 anti-pattern items, 143 checklist items) — far past reliable territory regardless of window size. The exact per-model budget is measured empirically, not assumed (see `routing-algorithms.md` §2).
+- **Attention budget is finite — and it is attention, not the context window, that binds.** The IFScale benchmark (arXiv 2507.11538, July 2025; 20 frontier models) shows instruction-following degrades measurably as instruction density rises: the best reasoning models hold near-perfect adherence only up to a critical density, and even top models fall to ~68% accuracy at 500 simultaneous *simple* instructions — with a primacy bias toward earlier instructions. Real engineering directives (conditional, semantic, cross-file) are harder than benchmark keyword rules, so the practical reliable count is lower. At Dawn's standards put **~1,300 directive-shaped items** in front of an agent that reads every document, which reduce to **~320 distinct enforceable rules** once restatements are deduplicated (measured 2026-07-31; method, calibration and the distinction between these two counts in `routing-algorithms/corpus-measurement.md`). Both figures are far past reliable territory regardless of window size. **This is the counterfactual, not a design parameter** — it is the load an agent carries *today* under the v1 symlink model, and the reason routing exists. Under Plumbline no auditor ever receives the corpus: it receives a packed slice of ~15–25 rules. The corpus figure sizes the index and the conversion engagement; it never sizes a context. The exact per-model budget is measured empirically, not assumed (see `routing-algorithms/routing-algorithms.md` §2).
 - **Negative framing underperforms.** Empirically, positively framed rules ("always do X") achieve near-perfect adherence; negatively framed rules ("never do X") show high variance. At Dawn's standards are heavily weighted toward anti-pattern lists.
 - **Irrelevant rules dilute relevant ones.** As the number of rules that don't apply to the current task increases, the agent's ability to identify and apply the correct rule drops significantly.
 - **Self-audit doesn't work.** Asking the same agent that wrote the code to audit it is like asking the author to proofread their own novel — they see what they intended, not what they wrote.
@@ -200,7 +200,7 @@ The architecture enforces a strict information boundary:
 | Standards repo | Hosted (At Dawn ECS) | Nothing — never distributed | Everything — the 25 documents are server-side only |
 | CI gate | GitHub Actions → hosted API | Pass/fail + violation list in PR comments | Rule definitions, standards text |
 
-**Key change from the original architecture:** The `.standards/` symlink is removed from all product repos. The `at-dawn-standards` repo is cloned only on At Dawn's hosted infrastructure, never on employee machines. Employees interact with the standards exclusively through the Plumbline server's API responses.
+**Key change from the original architecture:** The `.standards/` symlink is removed from all product repos. *(End state. Reached by per-repo, per-developer migration gated on golden-suite evidence — not by a flag day; see Phase 1 step 3.)* The `at-dawn-standards` repo is cloned only on At Dawn's hosted infrastructure, never on employee machines. Employees interact with the standards exclusively through the Plumbline server's API responses.
 
 **What the `get_standard` tool becomes:** Renamed to `get_guidance`. Instead of returning raw standards text, it returns curated corrective patterns — "when writing a repository method, use this pattern" with a concrete code example. The guidance is specific enough to be useful but doesn't expose the full rule set, the rationale, or the anti-patterns. Think of it as a "how to do it right" snippet, not a "here are all our rules" document.
 
@@ -334,7 +334,7 @@ flowchart TD
 
 **Instruction budget per auditor:**
 
-A measured count of At Dawn's current standards shows 600+ individual directives loaded when an agent reads all documents — far beyond any measured reliable-adherence range (see the IFScale findings in §1; per-auditor budgets are measured empirically per model, `routing-algorithms.md` §2).
+A measured count of At Dawn's current standards shows ~1,300 directive-shaped items loaded when an agent reads all documents (2026-07-31; ~320 distinct rules after deduplication — see `routing-algorithms/corpus-measurement.md`) — far beyond any measured reliable-adherence range (see the IFScale findings in §1; per-auditor budgets are measured empirically per model, `routing-algorithms/routing-algorithms.md` §2).
 
 The tiered auditor model reduces each agent's instruction load to well within the budget:
 
@@ -496,24 +496,25 @@ When a standard is updated, the corresponding golden rule, guidance snippet, and
 
 Since At Dawn uses continuous delivery, this plan is organized by dependency and priority rather than fixed sprints. Each phase has a clear deliverable and can be validated before moving on.
 
-### Phase 1: Golden Rules + CLAUDE.md Restructuring + Standards Withdrawal + Hooks
+### Phase 1: Golden Rules + CLAUDE.md Restructuring + Hooks
 
 **Effort:** 2–3 days
 **Dependency:** None
-**Deliverable:** Restructured CLAUDE.md for CampusHQ, golden-rules.md, `.standards/` symlink removed, deterministic hooks installed
+**Deliverable:** Restructured CLAUDE.md for CampusHQ, golden-rules.md, deterministic hooks installed. **`.standards/` symlink and `adopt.sh` retained** — see step 3.
 
 **Work:**
 
 1. Create `golden-rules.md` — distill the 7 golden rules identified in this document into a compact, positively-framed document with one concrete example per rule. No anti-patterns, no "never" statements. Review each rule to ensure it doesn't expose proprietary methodology — only the corrective pattern itself.
 
-2. Restructure CampusHQ's CLAUDE.md:
-   - Remove all direct loading of full standards documents
-   - Remove the `.standards/` symlink from the repo
+2. Restructure CampusHQ's CLAUDE.md — **additively; the v1 path keeps working**:
    - Inline the golden rules content directly in CLAUDE.md (no external file reference to a standards repo)
-   - Keep only universally-applicable operational context (repo structure, commands, environment info)
+   - Keep universally-applicable operational context (repo structure, commands, environment info)
    - Add instructions to call the Plumbline MCP server for validation and guidance (prepared for Phase 2)
+   - **Leave existing standards loading and the `.standards/` symlink in place.** Removing them is a *migration* step gated on evidence (step 3), not a Phase 1 step. During the compatibility window the agent carries both the golden rules and the v1 corpus — a deliberate, temporary increase in context, traded for zero enforcement gap.
 
-3. Remove the `.standards/` symlink from all product repos. Update `.gitignore` accordingly. The `adopt.sh` script is retired.
+3. **Standards withdrawal is deferred (decision 2026-07-31).** `.standards/`, `adopt.sh` and `standards-map resolve` stay in place and keep working, in every repo including CampusHQ. Withdrawal happens **per-repo and per-developer**, and only once Plumbline's findings for a domain are a demonstrable superset of what the v1 prose-reading path catches — measured on the golden suite, not asserted. Full statement of the rule and its rationale: `product-overview.md` §8, "Retrofit sequencing".
+
+   Withdrawing here, as this plan originally specified, would strip the standards from the agent's context while only the golden rules and ~15 deterministic checks enforce anything — LLM auditors do not arrive until Phase 3. That is a coverage trough, not a migration.
 
 4. Implement Claude Code hooks for immediate deterministic enforcement:
 
@@ -606,7 +607,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
    | Mid-session (on demand) | `/audit` slash command | No — you choose | 10-30s when invoked |
    | PR opened | CI gate → Plumbline API | Yes — blocks merge | Async in CI (later phase) |
 
-5. Baseline measurement: run 5 typical coding tasks with the restructured CLAUDE.md + hooks (golden rules + deterministic formatting, no MCP yet). Track which violations still occur — these inform the priority of checks in Phase 2.
+5. Baseline measurement: run 5 typical coding tasks with the restructured CLAUDE.md + hooks (golden rules + deterministic formatting, no MCP yet). Track which violations still occur — these inform the priority of checks in Phase 2. With withdrawal deferred, this baseline measures *v1 corpus + golden rules + hooks*, which is the correct control for every later before/after claim: the comparison is against what the team actually has today, not against an artificially stripped context.
 
 ### Phase 2: Hosted Plumbline MCP Server (Validation + Guidance)
 
@@ -725,7 +726,7 @@ Since At Dawn uses continuous delivery, this plan is organized by dependency and
 
 **Why domain-specialist auditors from the start (not a single generalist):**
 
-A single auditor loading all 25 standards (~150KB) into its context would recreate the exact attention budget problem this architecture is designed to solve. The tiered composition model keeps each auditor's context to ~25–50KB by loading only its Tier 1 + Tier 2 + Tier 3 rules. The Google DeepMind scaling study (180 configurations) found that specialist teams improved performance by 80.9% on parallelizable tasks like code review. Code review is inherently parallelizable — architecture, security, database, and language concerns are independent.
+A single auditor loading all 22 top-level standards (~352 KB) into its context would recreate the exact attention budget problem this architecture is designed to solve. The tiered composition model keeps each auditor's context to ~25–50KB by loading only its Tier 1 + Tier 2 + Tier 3 rules. The Google DeepMind scaling study (180 configurations) found that specialist teams improved performance by 80.9% on parallelizable tasks like code review. Code review is inherently parallelizable — architecture, security, database, and language concerns are independent.
 
 **Work:**
 
@@ -792,11 +793,12 @@ A single auditor loading all 25 standards (~150KB) into its context would recrea
 
 2. Wire up Ruff + mypy as CI gates if not already running (verify current state first).
 
-3. Roll out to DawnStep:
-   - Restructure DawnStep's CLAUDE.md (golden rules inline, no `.standards/` symlink)
+3. Roll out to DawnStep — this is the first **migration**, and the symlink comes out here rather than in Phase 1:
+   - Restructure DawnStep's CLAUDE.md (golden rules inline)
    - Register the remote Plumbline MCP server
    - Install PostToolUse and PreToolUse hooks
-   - Remove `.standards/` symlink
+   - Confirm migration eligibility: for each domain in DawnStep's manifest, Plumbline's findings are a demonstrable superset of what the v1 prose-reading path catches, measured on the golden suite
+   - Only then: remove the `.standards/` symlink and update `.gitignore`. Developers migrate individually; `adopt.sh` retires when the last repo has migrated, not before
 
 4. Update GOVERNANCE.md to include the compliance architecture in the standards maintenance process:
    - When a standard is updated → update the corresponding validation rule, guidance snippet, and/or golden rule

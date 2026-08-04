@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 64" width="80" height="64" role="img" aria-label="Plumbline deviation device">
+  <title>Plumbline — true and deviation</title>
+  <defs>
+    <linearGradient id="plDevBob" x1="30" y1="30.1" x2="30" y2="58.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7941E"/>
+      <stop offset="1" stop-color="#E14A22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- deviated line: as-built, off true -->
+  <g transform="rotate(14 30 10)">
+    <g fill="none" stroke="#6C7488" stroke-width="1.4">
+      <path d="M30 10V26.5"/>
+      <rect x="21.8" y="26.5" width="8.4" height="3.4" rx="0.8"/>
+      <path d="M30 29.9 37 41.6 30 58.5 23 41.6Z"/>
+    </g>
+  </g>
+
+  <!-- delta between as-built and true -->
+  <path d="M30 58.5A48.5 48.5 0 0 0 41.7 57.1" fill="none" stroke="#6C7488" stroke-width="1.2" stroke-dasharray="2 2.5"/>
+
+  <!-- true plumb -->
+  <g fill="none" stroke="#1A2B6D" stroke-width="2">
+    <path d="M6 10H59.5"/>
+    <circle cx="63" cy="10" r="3.25"/>
+    <path d="M30 10V26.5"/>
+  </g>
+  <circle cx="30" cy="10" r="2.6" fill="#1A2B6D"/>
+  <rect x="25.5" y="26.5" width="9" height="3.6" rx="0.8" fill="#1A2B6D"/>
+  <path d="M30 30.1 37.5 41.9 30 58.5 22.5 41.9Z" fill="url(#plDevBob)"/>
+</svg>

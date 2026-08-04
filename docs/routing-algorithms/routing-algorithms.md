@@ -64,7 +64,9 @@ The routing unit is an atomic rule record, not a document:
 
 ---
 
-## 2. Attention budget: measured, not derived `[NEAR]`
+## 2. Attention budget: measured, not derived `[UPCOMING — deferred]`
+
+**Deferred as of 2026-08-01 (FR-5.6/FR-10.6 → LATER).** Packing ships against a conservative provisional constant (`design-plan.md` §3.5). The rationale for deferral: at ~320 atoms, real packed contexts land at ~15–25 rules, far below any plausible knee, so the cap is not yet the binding constraint — and the protocol below has known weaknesses (see §2.1) that a first execution would not resolve cheaply. Revisit when Tier 3 breadth pushes per-domain counts toward the cap.
 
 The budget is model-specific and empirical. There is no formula; there is a protocol:
 
@@ -75,10 +77,19 @@ The budget is model-specific and empirical. There is no formula; there is a prot
 
 This is the IFScale methodology (arXiv 2507.11538) applied to our corpus on our model. Expect our knee below IFScale's published numbers — our directives are conditional/semantic, harder than benchmark keyword rules. Cost: a few dollars per sweep.
 
-- Store as `attention_budget[model_id]` in orchestrator config; the packer treats it as a hard cap
+- Store as `packing_caps[model_id]` in orchestrator config; the packer treats it as a hard cap
 - Re-measure on every auditor-model upgrade (same trigger as the golden-suite rerun) and quarterly
 - Measure with packing order fixed (critical-first) — ordering affects the curve (primacy bias)
 - Overflow at packing time triggers the plan's domain-split path automatically (sub-domain auditors), not manually
+
+### 2.1 Known weaknesses of the protocol — resolve before trusting a measured number
+
+1. **Seeded violations are more salient than real ones**, so the sweep likely *overestimates* usable capacity. The error is in the unsafe direction. Mitigate by drawing fixtures from real confirmed findings in the ledger once it has volume.
+2. **The knee criterion is relative to an unvalidated baseline.** "≥95% of the N=25 baseline" is only meaningful if N=25 is near-ceiling; record the *absolute* catch-rate at N=25 and abort the sweep if it is low.
+3. **A single scalar is probably the wrong abstraction.** Capacity plausibly varies with diff size and rule kind — a cross-file architectural rule costs more attention than a lexical one. Count is a usable v1 heuristic, not a model of the phenomenon.
+4. **Statistical power.** A binary catch outcome over a few trials per N gives wide intervals; report the curve with confidence intervals rather than a point, and pack to the knee minus a margin.
+
+Until these are addressed, the golden suite and routing harness — which measure *outcomes* — are the real safety net; the cap is a guardrail on a proxy.
 
 ---
 
